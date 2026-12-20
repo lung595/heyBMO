@@ -94,7 +94,9 @@ an exchange) are relayed and kept on the exchange.
 
 ## The MCP tools
 
-`media_control`, `volume`, `audio_output` (sound); `list_apps`, `open_app` (apps); `open_path` (a folder or file in its default
+`media_control` (any MPRIS player over the session bus with busctl, `music/mpris.ts`: the one playing, else the
+default player, which it opens when none runs; what plays, the controls the player says it can do, its own volume),
+`volume`, `audio_output` (sound); `list_apps`, `open_app` (apps); `open_path` (a folder or file in its default
 app through xdg-open, the user's folders by name in English or French from `user-dirs.dirs`; a private place, a
 program or a `.desktop` file asks first); `bmo_act`, `show_widget` (BMO
 himself, harmless); `run_shell`, `read_file`, `write_file` (the gate decides, below; a card in the Island, else a
@@ -119,10 +121,13 @@ category, while create, append, summarize, sort, merge and undo show their card 
 (`withAccess(…, change)`); a sort is one card with the plan as a table; a merge moves the old note to the vault's
 `.trash`; nothing under a dot folder is read or changed; every change is logged, with what each note held before,
 in `~/.local/share/heybmo/notes-undo.json` (0600, the last 30) for undo, which refuses a note changed since);
-`play_music` (Music: an album, a playlist, an artist or a song by name, `mcp/src/music/`; Feishin through its own
-remote control, a WebSocket that searches its server and plays, its port and login read from Feishin's
-localStorage at each call and never copied; else the music folder, by mpv; YouTube Music through yt-dlp and mpv,
-or a Spotify link over MPRIS `OpenUri`, when asked; searching shows no card); `dms_ipc` (DMS and its plugins, below: a target alone gives its guide; a call is
+`play_music` (Music: an album, a playlist, an artist or a song by name, `mcp/src/music/`; first the user's default
+player (`xdg-mime query default audio/mpeg`) when it has a command that searches its library (`mpris.ts`
+`LIBRARIES`: Dux Music's `dmusic ipc`, `browse.search` then `player.play`), a player with none said so plainly; then
+Feishin when it is installed (first when it is the default) through its own remote control, a WebSocket that
+searches its server and plays, its port and login read from Feishin's localStorage at each call and never copied;
+else the music folder, by mpv; YouTube Music through yt-dlp and mpv, or a Spotify link over MPRIS `OpenUri`, when
+asked; searching shows no card); `dms_ipc` (DMS and its plugins, below: a target alone gives its guide; a call is
 checked against it, runs as `dms ipc call` through the same gate as `run_shell`, and its answer is judged: "No
 timer", not found, an error, a non-zero exit or nothing at all is an error for the model and a red failed row in the
 chat (`failed` on `ran` and on the `Cmd`), and after an action the target's read function shows its effect on the

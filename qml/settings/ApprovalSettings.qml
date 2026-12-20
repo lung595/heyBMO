@@ -48,7 +48,7 @@ Column {
         {
             "key": "music",
             "name": "Music",
-            "text": "Play an album, a playlist, an artist or a song you ask for: in Feishin (its remote control), your music folder, YouTube Music or a Spotify link. Searching never asks."
+            "text": "Play an album, a playlist, an artist or a song you ask for: in your default player when it can search (Dux Music), Feishin (its remote control), your music folder, YouTube Music or a Spotify link. Searching never asks."
         }
     ]
     readonly property int levelIndex: Math.max(0, levels.indexOf(link.trustLevel))

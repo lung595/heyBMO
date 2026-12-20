@@ -32,8 +32,8 @@ export const CAPS = [
         name: "Music",
         icon: "library_music",
         optional: true,
-        with: "BMO plays your music folder and YouTube Music when you ask. Feishin and Spotify need nothing here.",
-        without: "BMO plays music in Feishin or Spotify only.",
+        with: "BMO plays your music folder and YouTube Music when you ask. Your player, Feishin and Spotify need nothing here.",
+        without: "BMO plays music in your player, Feishin or Spotify only.",
     },
     {
         id: "local",
