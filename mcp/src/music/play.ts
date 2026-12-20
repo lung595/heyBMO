@@ -1,7 +1,8 @@
-// play_music: finds an album, a playlist, an artist or a song by name and plays it. Feishin first (its server's
-// search, through its remote control), then the music folder (played by mpv), or on request YouTube Music
-// (yt-dlp finds it, mpv plays it) or a Spotify link (MPRIS OpenUri). Searching shows no card; playing does, as
-// the music category of Settings › Approvals says (off, ask, allowed).
+// play_music: finds an album, a playlist, an artist or a song by name and plays it. The user's default player first
+// when it has a command that searches (mpris.ts: Dux Music), then Feishin when it is installed (its server's search,
+// through its remote control; first when it is the default player), then the music folder (played by mpv), or on
+// request YouTube Music (yt-dlp finds it, mpv plays it) or a Spotify link (MPRIS OpenUri). Searching shows no card;
+// playing does, as the music category of Settings › Approvals says (off, ask, allowed).
 import { spawn } from 'node:child_process';
 import { loadTrust } from '../../../shared/trust.ts';
 import { type Answer, accessOff, gate, tell } from '../island.ts';
@@ -9,8 +10,10 @@ import { refusal, run, text } from '../run.ts';
 import { launch } from '../tools/apps.ts';
 import { feishinRemote, openFeishin, playFeishin, type Remote, type Session, searchFeishin } from './feishin.ts';
 import { type Item, type Kind, localLibrary, musicDir, rank } from './find.ts';
+import { defaultPlayer, LIBRARIES, players, sameApp } from './mpris.ts';
 
-export const SOURCES = ['feishin', 'local', 'youtube', 'spotify'] as const;
+export const SOURCES = ['player', 'feishin', 'local', 'youtube', 'spotify'] as const;
+const FEISHIN = 'org.jeffvli.feishin';
 export type Ask = {
   action: 'play' | 'search' | 'random';
   kind: Kind | 'any';
@@ -184,6 +187,38 @@ async function withFeishin(r: NonNullable<ReturnType<typeof feishinRemote>>, ite
   }
 }
 
+// The default player's own search (mpris.ts LIBRARIES); a player with none is said to have none, plainly
+async function fromPlayer(a: Ask, notes: string[], def: string, asked = false): Promise<Found | null> {
+  // asked by name (source player): Feishin's own source when it is the default, else why none
+  if (def === FEISHIN) return asked ? fromFeishin(a, notes) : null;
+  if (!def) return asked ? miss(notes, 'No default music player is set (xdg-mime for audio/mpeg).') : null;
+  const lib = LIBRARIES[def];
+  if (!lib) {
+    const name = (await players()).find((p) => sameApp(p.desktop, def))?.name || def;
+    return miss(
+      notes,
+      `${name}, the default player, has no search by name BMO can use: media_control plays, pauses and skips what it has.`,
+    );
+  }
+  try {
+    if (a.action === 'random') {
+      const it = pickRandom(await lib.albums(), a.artist);
+      if (!it) return miss(notes, `${lib.name} has no album${a.artist ? ` by "${a.artist}"` : ''}.`);
+      return randomFound(lib.name, it, () => lib.play(it));
+    }
+    const term = a.kind === 'artist' ? a.artist || a.name : a.name;
+    const all = await lib.search(term);
+    const ranked = (list: Item[]) => (a.kind === 'artist' ? rank(list, term) : rank(list, a.name, a.artist));
+    // a name taken for one kind is often another's ("qalf" an artist): any kind, when that kind has nothing
+    let items = ranked(all.filter((it) => a.kind === 'any' || it.kind === a.kind));
+    if (!items.length && a.kind !== 'any') items = ranked(all);
+    if (!items.length) return miss(notes, `${lib.name} found nothing for "${term}".`);
+    return { where: lib.name, items: items.slice(0, 1), others: items.slice(1, 8), play: () => lib.play(items[0]) };
+  } catch (e) {
+    return miss(notes, (e as Error).message);
+  }
+}
+
 function fromLocal(a: Ask, notes: string[]): Found | null {
   if (a.action === 'random') {
     const it = pickRandom(
@@ -270,14 +305,27 @@ export async function playMusic(a: Ask): Promise<Answer> {
   const notes: string[] = [];
   const source = a.source ?? (spotifyUri(a.name) ? 'spotify' : undefined);
   if (a.action === 'random' && (source === 'spotify' || source === 'youtube'))
-    return text('A random album comes from Feishin or the music folder only.', true);
+    return text('A random album comes from the player, Feishin or the music folder only.', true);
   if (a.action !== 'random' && !a.name) return text('Give the title, the artist or a Spotify link in name.', true);
   let f: Found | null = null;
   if (source === 'spotify') f = fromSpotify(a, notes);
   else if (source === 'youtube') f = await fromYoutube(a, notes);
+  else if (source)
+    f =
+      source === 'player'
+        ? await fromPlayer(a, notes, await defaultPlayer(), true)
+        : source === 'feishin'
+          ? await fromFeishin(a, notes)
+          : fromLocal(a, notes);
   else {
-    if (source !== 'local') f = await fromFeishin(a, notes);
-    if (!f && source !== 'feishin') f = fromLocal(a, notes);
+    // the default player, Feishin when it is there (first when it is the default), then the music folder
+    const def = await defaultPlayer();
+    for (const s of def === FEISHIN ? ['feishin', 'player'] : ['player', 'feishin']) {
+      if (s === 'feishin' && !feishinRemote()) continue;
+      f = s === 'player' ? await fromPlayer(a, notes, def) : await fromFeishin(a, notes);
+      if (f) break;
+    }
+    f ??= fromLocal(a, notes);
   }
   if (!f) return text(`${notes.join('\n')}${source ? '' : '\nYouTube Music (source youtube) can look further.'}`, true);
   const others = f.others.length ? `\nOther matches: ${f.others.map(line).join('; ')}` : '';

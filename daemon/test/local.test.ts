@@ -448,7 +448,7 @@ test('llama-server starts on use with the idle time, serves the models and stops
   const pid = Number(await readFile(join(dir, 'server.pid'), 'utf8'));
   r.stop();
   await stopped(pid);
-  assert.ok(argv.join(' ').includes('-c 16384 -np 1'));
+  assert.ok(argv.join(' ').includes('-c 32768 -np 1'));
   // kept loaded (always, or while the chat shows): no idle sleep
   for (const keep of ['always', 'island'] as const)
     assert.ok(serverArgs('m', 1, { keep, idleMin: 5 }).join(' ').includes('--sleep-idle-seconds -1'));
@@ -566,7 +566,7 @@ test('the llama brain answers through llama-server, loaded while the chat shows'
     const done = await c.next('done');
     assert.match(JSON.stringify(c.evs.filter((e) => e.type === 'delta')), /Salut !/);
     assert.equal(done.stats.cost, 0);
-    assert.equal(done.stats.window, 16384);
+    assert.equal(done.stats.window, 32768);
     // the routing model picked in Settings › Speed: plain requests to it, a why to the one picked
     c.send({ type: 'speed', routing: { local: { provider: 'llama', model: ROUTER } } });
     await c.next('config');

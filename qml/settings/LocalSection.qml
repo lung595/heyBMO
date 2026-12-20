@@ -404,7 +404,7 @@ Column {
         }
         M3Text {
             width: parent.width
-            text: "16k context, one conversation at a time: the rest of the memory stays free for BMO's voice."
+            text: "32k context, one conversation at a time: the rest of the memory stays free for BMO's voice."
             role: M3E.type.bodySmall
             wrapMode: Text.Wrap
             color: M3E.color.onSurfaceVariant

@@ -177,6 +177,10 @@ Item {
         hide();
         windowOpen = true;
         miniPresence.reach();
+        // tiled (Settings › General › Window): DMS's own rule opens every shell window floating, so niri moves it
+        // into the layout once it lists it
+        if (!settings.windowFloat)
+            placeLater(false);
         return "window";
     }
     // window → Island
@@ -404,8 +408,21 @@ Item {
         // where he was dropped, on his screen (a drop on another one comes outside it): placed once niri lists it
         placeWindow.from = face?.screen?.name ?? "";
         placeWindow.at = Qt.point(x, y);
+        placeLater(true);
+    }
+    // dropped: also to where he was dropped; else only in or out of the layout
+    function placeLater(dropped) {
+        placeWindow.dropped = dropped;
         placeWindow.tries = 0;
         placeWindow.restart();
+    }
+    // the setting switched with his window open: it goes in or out of the layout at once
+    Connections {
+        target: settings
+        function onWindowFloatChanged() {
+            if (root.windowOpen)
+                root.placeLater(false);
+        }
     }
     LazyLoader {
         active: !!root.picked
@@ -424,6 +441,7 @@ Item {
         id: placeWindow
         property string from
         property point at
+        property bool dropped
         property int tries: 0
         interval: 150
         onTriggered: findWindow.running = true
@@ -445,6 +463,10 @@ Item {
                         placeWindow.restart();
                     return;
                 }
+                if (w.is_floating !== settings.windowFloat)
+                    Quickshell.execDetached(["niri", "msg", "action", settings.windowFloat ? "move-window-to-floating" : "move-window-to-tiling", "--id", String(w.id)]);
+                if (!placeWindow.dropped)
+                    return;
                 const size = w.layout?.window_size ?? [960, 640];
                 const to = Mini.dropPlace(root.screenList(), placeWindow.from, placeWindow.at.x, placeWindow.at.y, {
                     "width": size[0],
@@ -458,6 +480,9 @@ Item {
                     placeWindow.restart();
                     return;
                 }
+                // tiled: the layout of that screen places it
+                if (!settings.windowFloat)
+                    return;
                 // niri's absolute place counts from the working area (under the bar): move by the difference from
                 // where the window is on its screen instead
                 const p = w.layout?.tile_pos_in_workspace_view, by = v => (v < 0 ? "" : "+") + v;

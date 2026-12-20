@@ -17,7 +17,8 @@ This PC runs Fedora with dnf5 (the `dnf` command), Flatpak apps and fwupd firmwa
 ## Install (always asks; admin for dnf)
 
 - "Fais les mises à jour", "update everything": the `install_updates` tool, alone. One card, then dnf as admin and
-  Flatpak apps, and it says whether a restart is needed. Do not chain run_shell commands for this.
+  Flatpak apps, then the DMS plugins (through `dms plugins update`; a plugin with local changes is kept and listed),
+  and it says whether a restart is needed. Do not chain run_shell commands for this.
 - Only system packages, by hand: run_shell `dnf upgrade --refresh -y` with admin true. It can take minutes: the
   user sees the output live.
 - Safer for a big batch: `dnf upgrade --offline -y` (admin), then the update happens at the next reboot; only

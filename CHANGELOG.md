@@ -5,6 +5,23 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## Unreleased
 
+### Added
+
+- **Music through your own player**: BMO plays, pauses, skips, says what plays and sets the volume of any player that speaks MPRIS: the one playing, else your default player (the app your audio files open with), which he opens when none runs. "Play QALF" searches your default player's library when it can (Dux Music, through `dmusic ipc`), then Feishin when it is installed, then your music folder. A player that cannot search by name is said so plainly, instead of "Feishin is not installed".
+- **Updating the system updates the DMS plugins too**: after dnf and Flatpak, each plugin in `~/.config/dms/plugins` with an update gets it through `dms plugins update`, on the same approval card, and the result lists them. A plugin with changes not committed or not pushed is never touched: it is listed as kept.
+- **Search the local models**: Settings › Local AI › All models has a search bar that filters the models by name.
+- **A tiled window**: Settings › General › Window › Floating window. Off, BMO's own window goes into niri's layout like any app's; on (the default), it floats as before.
+
+### Changed
+
+- The "hey" face (Spider-Verse, 1 in 5, never twice in a row) plays for any greeting, in any language and anywhere in the message ("bonsoir", "salut BMO ça va", "good morning", "wesh"…): on a winning roll the model decides whether the message greets. A message that is only a greeting still gets BMO's "hey" without asking the model.
+- The local AI's context is 32k, it was 16k: BMO's prompt and tools alone take about 9k. Its history is cut by size too, oldest exchange first, so a long chat never overflows it.
+
+### Fixed
+
+- The "T'es en manque hein !" gag (1 in 5 when you ask for updates) plays only with the Island open or BMO in his window. Since the voice keys, the dice also rolled for "Talk to BMO": a win put the line in the Island's activity and played the face in a closed Island.
+- The chat's context ring showed the sum of a turn's tool steps (about 27k "of 16k" for two tool calls); it shows what the context holds.
+
 ## 0.9.0 - 2026-12-20
 
 ### Added

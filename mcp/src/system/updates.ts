@@ -1,8 +1,13 @@
 // What an update changed, for install_updates' answer: the packages and the Flatpak apps read before and after and
 // compared (dnf's own output is long and can be cut before its table), and what failed, read from the error lines.
-import { run } from '../run.ts';
+// Then DMS's plugins, the way DMS updates them.
+import { readdirSync, readFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
+import { type Run, run } from '../run.ts';
 
-export type Result = 'updated' | 'installed' | 'removed' | 'failed';
+// kept: a plugin with an update that was left alone, its folder holding changes of the user's
+export type Result = 'updated' | 'installed' | 'removed' | 'failed' | 'kept';
 export type Change = { name: string; from: string; to: string; result: Result };
 
 // name and version, one per line; an app's version, else its commit (runtimes have none)
@@ -68,6 +73,81 @@ export function flatpakFailed(out: string, installed: Map<string, string>): Chan
   });
 }
 
+// DMS's plugins, updated by DMS itself (`dms plugins update`: its registry, a git pull, and a fresh clone in place of
+// the folder when the pull fails), one by one: only those `--check` says have an update, and never one whose folder
+// holds changes not committed or commits not pushed, which that clone would lose: those are kept, and listed
+export const pluginsDir = () => join(process.env.XDG_CONFIG_HOME || join(homedir(), '.config'), 'dms', 'plugins');
+
+// "Update available for plugin: Name (ID: id)", or "…: id" for one out of the registry
+export const pendingPlugins = (out: string): { name: string; id: string }[] =>
+  [...out.matchAll(/^Update available for plugin: (.+?)(?: \(ID: (\S+)\))?$/gm)].map((m) => ({
+    name: m[1],
+    id: m[2] ?? m[1],
+  }));
+
+// the folder of a plugin: the one whose plugin.json has that id, else the folder of that name
+function folderOf(id: string, dir: string): string {
+  for (const f of readdirSync(dir, { withFileTypes: true })) {
+    if (!f.isDirectory() && !f.isSymbolicLink()) continue;
+    try {
+      if (JSON.parse(readFileSync(join(dir, f.name, 'plugin.json'), 'utf8')).id === id) return join(dir, f.name);
+    } catch {}
+  }
+  return join(dir, id);
+}
+
+// what the folder holds of the user's that an update could lose: '' for nothing. A branch with no upstream or no
+// branch at all cannot be pulled either, so DMS would clone over it
+async function localWork(folder: string): Promise<string> {
+  const r = await run('git', ['-C', folder, 'status', '--porcelain', '--branch', '--untracked-files=all']);
+  if (r.code) return 'not a git folder DMS can pull';
+  const [branch, ...files] = r.out.split('\n');
+  if (files.some(Boolean)) return 'changes not committed';
+  if (/\[ahead \d+/.test(branch)) return 'commits not pushed';
+  if (!branch.includes('...')) return 'a local branch with no upstream';
+  return (await run('git', ['-C', folder, 'stash', 'list'])).out ? 'stashed changes' : '';
+}
+
+// the plugin's version from its manifest, else its commit
+async function versionOf(folder: string): Promise<string> {
+  try {
+    const v = JSON.parse(readFileSync(join(folder, 'plugin.json'), 'utf8')).version;
+    if (typeof v === 'string' && v) return v;
+  } catch {}
+  const r = await run('git', ['-C', folder, 'rev-parse', '--short', 'HEAD']);
+  return r.code ? '' : r.out;
+}
+
+export async function updatePlugins(dir = pluginsDir()): Promise<{ run: Run; changes: Change[] }> {
+  const check = await run('dms', ['plugins', 'update', '--all', '--check'], { timeout: 120000 });
+  if (check.code) return { run: check, changes: [] };
+  const changes: Change[] = [];
+  const lines: string[] = [];
+  let code = 0;
+  for (const p of pendingPlugins(check.out)) {
+    const folder = folderOf(p.id, dir);
+    const from = await versionOf(folder);
+    const why = await localWork(folder);
+    if (why) {
+      lines.push(`${p.name}: kept, ${why}`);
+      changes.push({ name: `${p.name} (plugin)`, from, to: '', result: 'kept' });
+      continue;
+    }
+    const r = await run('dms', ['plugins', 'update', p.id], { timeout: 120000 });
+    code ||= r.code;
+    lines.push(`${p.name}: ${r.code ? `failed: ${r.out.split('\n').pop()}` : 'updated'}`);
+    changes.push({
+      name: `${p.name} (plugin)`,
+      from,
+      to: r.code ? '' : await versionOf(folder),
+      result: r.code ? 'failed' : 'updated',
+    });
+  }
+  return { run: { code, out: lines.join('\n') || 'all up to date' }, changes };
+}
+
 // The lines install_updates' answer ends with: one per change, tab-separated (quick.ts reads them back)
 export const changeLines = (all: Change[]): string =>
-  all.length ? `changes:\n${all.map((c) => [c.name, c.from, c.to, c.result].join('\t')).join('\n')}` : 'changes: none';
+  all.length
+    ? `changes:\n${all.map((c) => [c.name, c.from, c.to, c.result].map((f) => f.replace(/\s+/g, ' ')).join('\t')).join('\n')}`
+    : 'changes: none';

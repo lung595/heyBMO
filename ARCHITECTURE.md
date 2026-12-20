@@ -94,7 +94,9 @@ an exchange) are relayed and kept on the exchange.
 
 ## The MCP tools
 
-`media_control`, `volume`, `audio_output` (sound); `list_apps`, `open_app` (apps); `open_path` (a folder or file in its default
+`media_control` (any MPRIS player over the session bus with busctl, `music/mpris.ts`: the one playing, else the
+default player, which it opens when none runs; what plays, the controls the player says it can do, its own volume),
+`volume`, `audio_output` (sound); `list_apps`, `open_app` (apps); `open_path` (a folder or file in its default
 app through xdg-open, the user's folders by name in English or French from `user-dirs.dirs`; a private place, a
 program or a `.desktop` file asks first); `bmo_act`, `show_widget` (BMO
 himself, harmless); `run_shell`, `read_file`, `write_file` (the gate decides, below; a card in the Island, else a
@@ -104,7 +106,10 @@ what can cut BMO off is asked); `screen`, `power_profile`; `pc_power` (locks at 
 target; sleep, restart and shut down through systemctl after a card). The access categories, each off, ask or allowed in
 Settings › Approvals: `system_info` (System info: the PC's state from /proc and /sys, `mcp/src/system/`);
 `install_updates` (the whole update on `run_shell`'s admin card: `pkexec dnf upgrade --refresh -y`, then `flatpak update`
-on the same row, then `dnf needs-restarting -r`; it forgets the updates `system_info` kept);
+on the same row, then DMS's plugins as the user: `dms plugins update --all --check`, then `dms plugins update <id>`
+for each, never one whose folder holds changes not committed or commits not pushed (DMS clones a fresh copy in place
+of a folder whose pull fails), which is kept and listed; then `dnf needs-restarting -r`; it forgets the updates
+`system_info` kept);
 `clipboard` (Clipboard: wl-paste and wl-copy); `notifications` (Notifications: DMS's history in
 `~/.cache/dms/notification_history.json`, `notify-send`, do-not-disturb through `dms ipc`); `list_windows`,
 `focus_window`, `move_window`, `close_window` (by id, or every window of an app), `screenshot` (Windows and screenshots: niri; a screen through `dms screenshot`,
@@ -116,10 +121,13 @@ category, while create, append, summarize, sort, merge and undo show their card 
 (`withAccess(…, change)`); a sort is one card with the plan as a table; a merge moves the old note to the vault's
 `.trash`; nothing under a dot folder is read or changed; every change is logged, with what each note held before,
 in `~/.local/share/heybmo/notes-undo.json` (0600, the last 30) for undo, which refuses a note changed since);
-`play_music` (Music: an album, a playlist, an artist or a song by name, `mcp/src/music/`; Feishin through its own
-remote control, a WebSocket that searches its server and plays, its port and login read from Feishin's
-localStorage at each call and never copied; else the music folder, by mpv; YouTube Music through yt-dlp and mpv,
-or a Spotify link over MPRIS `OpenUri`, when asked; searching shows no card); `dms_ipc` (DMS and its plugins, below: a target alone gives its guide; a call is
+`play_music` (Music: an album, a playlist, an artist or a song by name, `mcp/src/music/`; first the user's default
+player (`xdg-mime query default audio/mpeg`) when it has a command that searches its library (`mpris.ts`
+`LIBRARIES`: Dux Music's `dmusic ipc`, `browse.search` then `player.play`), a player with none said so plainly; then
+Feishin when it is installed (first when it is the default) through its own remote control, a WebSocket that
+searches its server and plays, its port and login read from Feishin's localStorage at each call and never copied;
+else the music folder, by mpv; YouTube Music through yt-dlp and mpv, or a Spotify link over MPRIS `OpenUri`, when
+asked; searching shows no card); `dms_ipc` (DMS and its plugins, below: a target alone gives its guide; a call is
 checked against it, runs as `dms ipc call` through the same gate as `run_shell`, and its answer is judged: "No
 timer", not found, an error, a non-zero exit or nothing at all is an error for the model and a red failed row in the
 chat (`failed` on `ran` and on the `Cmd`), and after an action the target's read function shows its effect on the
@@ -249,8 +257,12 @@ model picked by default is Claude Sonnet 5.5, with plain requests going to Haiku
 1. You type in the composer (`qml/chat/Composer.qml`) and press Enter: `Client.send()` writes
    `{"type":"say","text":…,"look":…}` on the socket.
 2. The daemon's `server.ts` routes it to `Conversation.say()`: the message joins the timeline (saved half a
-   second later), every client gets `user`, and the hey gag may answer at once in Spider-Verse. One time in five
-   the rizz gag's dice win (`rizz.ts`, rolled before the turn): a note after the message asks the model whether it
+   second later), every client gets `user`, and the hey gag's dice roll in Spider-Verse (`hey.ts`: one time in five,
+   never two messages in a row): a bare greeting gets his hey face and a 'hey' with no model, any other message a
+   note asking the model whether it greets, in any language and anywhere in it, and to start with `<hey/>` if so,
+   which plays the face (taken out of the stream like the rizz mark). One time in five
+   the rizz gag's dice win (`rizz.ts`, rolled before the turn, and only when BMO is in view: the message came from
+   the open Island, his window or `bmo`, never from a voice key or `heybmo "…"`): a note after the message asks the model whether it
    is about the system's updates, a compliment, a flirt or "rizz", and to start its reply with `<rizz/>` if so
    (`<rizz own/>` for a flirt with a line of its own, half the time); an update run by a quick command needs no
    model. The mark is taken out of the stream; `rizz` plays his face and his line, put in front of the reply
@@ -561,20 +573,22 @@ use, the picks that fit, the memory setting, the download going on). Everything 
 `~/.local/share/heybmo/llama`: `engine/<build>-<backend>/` (llama.cpp's official release for CUDA 13, CUDA 12,
 Vulkan or the CPU, the first that sees its device), `engine.json`, `models/<id>/` (a GGUF, its vision projector
 `mmproj-*`, `model.json`), `downloads/` (`.part` files, resumed, renamed once their sha256 matches). The daemon
-runs llama-server in router mode on 127.0.0.1 and a free port (16k context, one slot) at the first turn, or as a
+runs llama-server in router mode on 127.0.0.1 and a free port (32k context, one slot) at the first turn, or as a
 chat opens. The chat says when it shows with `warm` (the message that also starts the claude process); the memory
 setting (`local` in providers.json) decides the rest: `island` (the default) loads the model in use as a chat opens
 and stops the server once the last one closed and no reply runs, `onUse` unloads it after the idle time (`--sleep-idle-seconds`), `always` keeps it and the daemon up.
 llama.cpp is installed only by the page's Install button. A local brain (Local AI, Ollama, LM Studio) has its own small model for the automatic model,
 `speed.routing.local`, none by default (`Conversation.small`): nothing leaves the PC. Its prompt is `systemPrompt`'s `short`
 one, and for Local AI the chat's `warm` has the models in use read it into llama-server's cache (`AiSdkBrain.warm`).
+Its prompt and tools take about 9k of the 32k, so its history is cut by size too (`LOCAL_CHARS` in `ai-sdk.ts`), oldest
+exchange first; the chat's context ring shows the last request (`TurnEnd.ctx`), not the sum of a turn's tool steps.
 
 The suggested models are `data/local-models.json` (`catalogue.ts`): GitHub's copy on heyBMO's main branch, fetched at
 most once a day and kept in `llama/catalogue.json` with when it was checked, else the copy the plugin ships; what comes
 from the network is validated field by field (Hugging Face GGUF refs only, each weights file's sha256 pinned and checked
 by `pull` before a download) and dropped whole at the first fault. `picks.ts` turns it into what this PC can run:
-quality from the catalogue (BMO's tools and French, measured once with his prompt), memory computed (GGUF, KV cache at
-16k and one slot, llama.cpp's buffers) against the card or two thirds of the RAM for a shared GPU or the processor, speed
+quality from the catalogue (BMO's tools and French, measured once with his prompt), memory computed (GGUF, KV cache measured at
+16k and one slot, doubled for the 32k context, llama.cpp's buffers) against the card or two thirds of the RAM for a shared GPU or the processor, speed
 scaled from the RTX 5080 the catalogue was measured on by the memory bandwidth (`hardware.ts` reads the RAM modules
 from udev; graphics cards by name, llmfit's table). After a download, `bench.ts` runs llama-bench on BMO's prompt
 length once no reply runs, with llama-server stopped, and keeps the result per model and engine build in

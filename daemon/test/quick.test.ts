@@ -164,6 +164,16 @@ test('every update on its card, in one call; "mets à jour Firefox" is the model
     '1 mis à jour, 1 raté. Il faudra redémarrer le PC.\n\n| Paquet | Avant | Après | État |\n|---|---|---|---|\n| foo | 1-1 | 2-1 | raté |\n| kernel | 6.1-1 | 6.2-1 | mis à jour |',
   );
   assert.equal(r?.out?.mood, 'sad');
+  // a DMS plugin holding the user's changes: kept, counted apart, listed after the failures
+  const kept = await run(
+    'mets a jour pc',
+    'system packages: done\nFlatpak apps: done\nDMS plugins: done\nrestart needed: no\nchanges:\nkernel\t6.1-1\t6.2-1\tupdated\nShelf (plugin)\t1.0\t\tkept',
+    true,
+  );
+  assert.equal(
+    kept?.out?.screen,
+    '1 mis à jour, 1 plugin gardé (modifs locales).\n\n| Paquet | Avant | Après | État |\n|---|---|---|---|\n| Shelf (plugin) | 1.0 | – | gardé (modifs locales) |\n| kernel | 6.1-1 | 6.2-1 | mis à jour |',
+  );
   const none = await run(
     'mets a jour pc',
     'system packages: done\nFlatpak apps: done\nrestart needed: no\nchanges: none',

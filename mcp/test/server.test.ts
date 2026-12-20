@@ -1,7 +1,7 @@
 // Self-check: starts the server over stdio and over HTTP and calls its tools.
 
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import { chmod, mkdir, mkdtemp, readFile, stat, writeFile } from 'node:fs/promises';
 import { request } from 'node:http';
 import { createServer } from 'node:net';
@@ -9,6 +9,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { test } from 'node:test';
+import { promisify } from 'node:util';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
@@ -18,6 +19,8 @@ const textOf = (r: any) => r.content.map((c: any) => c.text).join('');
 
 // a fake desktop: niri, dms, the clipboard and notify-send log what they are asked (bin/log) and answer the same
 // with or without a compositor; nothing touches the user's windows, clipboard or notifications
+const execFileP = promisify(execFile);
+
 const FAKES: Record<string, string> = {
   niri: `case "$*" in
   "msg --json windows") echo '[{"id":1,"app_id":"a","title":"t","workspace_id":1,"is_focused":true}]' ;;
@@ -25,6 +28,8 @@ const FAKES: Record<string, string> = {
   *screenshot-window*) prev=; for a; do [ "$prev" = --path ] && printf PNGDATA > "$a"; prev=$a; done ;;
 esac`,
   dms: `case "$*" in
+  "plugins update --all --check") printf 'Update available for plugin: Clean One (ID: clean)\\nUpdate available for plugin: Dirty One (ID: dirty)\\nUpdate available for plugin: ahead\\nUpdate available for plugin: local\\n\\nFound 4 plugin(s) with available updates.\\n' ;;
+  "plugins update clean") sed -i 's/"1.0"/"1.1"/' "$XDG_CONFIG_HOME/dms/plugins/clean/plugin.json"; echo 'Plugin updated successfully: Clean One' ;;
   *getDoNotDisturb*) echo true ;;
   *getSettings*) echo '[{"key":"voice","label":"Speak replies","section":"Voice","value":"dictation","choices":{"off":"Off","dictation":"When I dictate","always":"Always"}},{"key":"miniKinds","label":"Notifications","section":"Bar & Island","value":"messages,email","choices":{"messages":"Messages","email":"E-mails","screenshots":"Screenshots"},"many":true}]' ;;
   *setSetting*) echo ok ;;
@@ -270,6 +275,32 @@ test('pc_power: lock at once; sleep, restart and shut down ask first', async () 
   }
 });
 
+// DMS's plugins folder: four git repos with an update each; one clean, one with a file changed, one with a commit
+// not pushed, one on a branch with no upstream
+async function pluginRepos(dir: string) {
+  const git = (cwd: string, ...a: string[]) =>
+    execFileP('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'init.defaultBranch=main', ...a], { cwd });
+  await mkdir(dir, { recursive: true });
+  for (const id of ['clean', 'dirty', 'ahead']) {
+    const p = join(dir, id);
+    await git(dir, 'init', '-q', '--bare', `../${id}.git`);
+    await git(dir, 'clone', '-q', `../${id}.git`, id);
+    await writeFile(join(p, 'plugin.json'), JSON.stringify({ id, version: '1.0' }));
+    await git(p, 'add', '.');
+    await git(p, 'commit', '-qm', 'one');
+    await git(p, 'push', '-q', '-u', 'origin', 'HEAD');
+    if (id !== 'clean') await writeFile(join(p, 'mine.qml'), 'Item {}');
+  }
+  await git(join(dir, 'ahead'), 'add', '.');
+  await git(join(dir, 'ahead'), 'commit', '-qm', 'mine');
+  const local = join(dir, 'local');
+  await mkdir(local);
+  await git(local, 'init', '-q');
+  await writeFile(join(local, 'plugin.json'), JSON.stringify({ id: 'local', version: '1.0' }));
+  await git(local, 'add', '.');
+  await git(local, 'commit', '-qm', 'mine only');
+}
+
 test('install_updates: one card, dnf as admin then Flatpak, and whether to restart', async () => {
   const no = await stdioDesk('no');
   try {
@@ -284,12 +315,21 @@ test('install_updates: one card, dnf as admin then Flatpak, and whether to resta
     const kept = join(yes.dir, 'heybmo', 'updates.json');
     await mkdir(join(kept, '..'), { recursive: true });
     await writeFile(kept, JSON.stringify({ at: Date.now(), text: 'dnf 3' }));
+    await pluginRepos(join(yes.dir, 'dms', 'plugins'));
     const r: any = await yes.c.callTool({ name: 'install_updates', arguments: {} });
     assert.equal(r.isError, false);
     assert.match(textOf(r), /^system packages: done\n.*Complete!/s);
     assert.match(textOf(r), /Flatpak apps: done\n.*Nothing to do\./s);
     assert.match(textOf(r), /restart needed: yes/);
-    assert.match(textOf(r), /\nchanges:\nkernel\t6\.1-1\t6\.2-1\tupdated$/);
+    // the plugins: the clean one updated by DMS, the two holding the user's work kept and said why
+    assert.match(
+      textOf(r),
+      /DMS plugins: done\nClean One: updated\nDirty One: kept, changes not committed\nahead: kept, commits not pushed\nlocal: kept, a local branch with no upstream/,
+    );
+    assert.match(
+      textOf(r),
+      /\nchanges:\nkernel\t6\.1-1\t6\.2-1\tupdated\nClean One \(plugin\)\t1\.0\t1\.1\tupdated\nDirty One \(plugin\)\t1\.0\t\tkept\nahead \(plugin\)\t1\.0\t\tkept\nlocal \(plugin\)\t1\.0\t\tkept$/,
+    );
     // rpm and flatpak list: read before and after, at once
     assert.deepEqual(
       (await logOf(yes.bin)).filter((l) => l && !/^(rpm|flatpak list)/.test(l)),
@@ -297,6 +337,8 @@ test('install_updates: one card, dnf as admin then Flatpak, and whether to resta
         'pkexec dnf upgrade --refresh -y',
         'dnf upgrade --refresh -y',
         'flatpak update -y --noninteractive',
+        'dms plugins update --all --check',
+        'dms plugins update clean',
         'dnf needs-restarting -r',
       ],
     );

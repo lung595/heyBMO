@@ -8,6 +8,7 @@ import { createOpenAICompatible } from '@ai-sdk/openai-compatible';
 import { isStepCount, type LanguageModel, type ModelMessage, streamText, type ToolSet } from 'ai';
 import type { Message, ProviderId, ToolUse } from '../../../shared/protocol.ts';
 import { actionLog, inputOf, isErrorResult, resultText } from '../action-log.ts';
+import { CONTEXT } from '../local/runner.ts';
 import { explain } from './errors.ts';
 import type { ProviderDef } from './registry.ts';
 import { type Brain, BrainError, type Turn, type TurnEnd, type TurnEvents } from './types.ts';
@@ -59,11 +60,22 @@ function plainExchanges(carry: Message[]): Exchange[] {
   return out.filter((x) => x.messages.length);
 }
 
-// The oldest exchanges go first, whole, so no tool result loses its call
-function trim(exchanges: Exchange[]): Exchange[] {
+// What the local AI's history may take, in characters: its context less the prompt and tools (about 9k tokens) and
+// room for the turn and its tool results (8k: a result keeps up to 20,000 characters), at 2.5 characters a token
+// (French, tool JSON, paths and numbers)
+const LOCAL_CHARS = Math.round((CONTEXT - 17408) * 2.5);
+const sizeOf = (x: Exchange) => JSON.stringify(x.messages).length;
+
+// The oldest exchanges go first, whole, so no tool result loses its call: past KEEP messages, or past chars
+export function trim(exchanges: Exchange[], chars = Number.POSITIVE_INFINITY): Exchange[] {
   let n = exchanges.reduce((k, x) => k + x.messages.length, 0);
+  let size = Number.isFinite(chars) ? exchanges.reduce((k, x) => k + sizeOf(x), 0) : 0;
   let i = 0;
-  while (n > KEEP && i < exchanges.length - 1) n -= exchanges[i++].messages.length;
+  while ((n > KEEP || size > chars) && i < exchanges.length - 1) {
+    n -= exchanges[i].messages.length;
+    if (Number.isFinite(chars)) size -= sizeOf(exchanges[i]);
+    i++;
+  }
   return exchanges.slice(i);
 }
 
@@ -126,7 +138,7 @@ export class AiSdkBrain implements Brain {
     this.def = def;
     this.endpoint = deps.endpoint;
     this.tools = deps.tools;
-    this.exchanges = fromSaved(saved);
+    this.exchanges = trim(fromSaved(saved), this.chars());
   }
 
   // The Island opened (Hub.warm): the built-in local AI reads the prompt, the tools and the conversation so far into
@@ -156,7 +168,7 @@ export class AiSdkBrain implements Brain {
     const name = this.def.name;
     if (this.def.needsKey && !key) throw new BrainError('auth', `No ${name} key yet. Add it in Settings › Provider.`);
     if (!url) throw new BrainError('down', `Set the ${name} server URL in Settings › Provider.`);
-    if (turn.carry) this.exchanges = plainExchanges(turn.carry);
+    if (turn.carry) this.exchanges = trim(plainExchanges(turn.carry), this.chars());
     const user: ModelMessage = turn.pictures.length
       ? {
           role: 'user',
@@ -179,6 +191,8 @@ export class AiSdkBrain implements Brain {
     let aborted = false;
     let failed: unknown = null;
     let usage: { in?: number; out?: number; cacheRead?: number; cacheWrite?: number } = {};
+    // the last step's prompt and reply: what the context holds (usage sums every step's)
+    let ctx = 0;
     const result = streamText({
       model: languageModel(this.def.id, turn.model, key, url),
       instructions: turn.instructions,
@@ -216,6 +230,7 @@ export class AiSdkBrain implements Brain {
           failed = part.error;
           break;
         } else if (part.type === 'abort') aborted = true;
+        else if (part.type === 'finish-step') ctx = (part.usage.inputTokens ?? 0) + (part.usage.outputTokens ?? 0);
         else if (part.type === 'finish') {
           const u = part.totalUsage;
           usage = {
@@ -251,6 +266,7 @@ export class AiSdkBrain implements Brain {
       cacheWrite: usage.cacheWrite,
       cost: null,
       window: 0,
+      ...(ctx ? { ctx } : {}),
     };
   }
 
@@ -268,7 +284,12 @@ export class AiSdkBrain implements Brain {
   }
 
   private keep(at: number, messages: ModelMessage[]): void {
-    this.exchanges = trim([...this.exchanges, { at, messages }]);
+    this.exchanges = trim([...this.exchanges, { at, messages }], this.chars());
+  }
+
+  // the built-in local AI's small context bounds its history; a provider's own is large enough for KEEP messages
+  private chars(): number {
+    return this.def.managed ? LOCAL_CHARS : Number.POSITIVE_INFINITY;
   }
 
   close(): void {}

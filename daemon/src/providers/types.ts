@@ -40,6 +40,8 @@ export type TurnEnd = {
   cacheWrite?: number;
   cost: number | null;
   window: number;
+  // what the last request put in the context (its prompt and its reply), when tokensIn sums several (one per tool step)
+  ctx?: number;
   // a problem the backend reported along with a reply
   warning?: string;
 };

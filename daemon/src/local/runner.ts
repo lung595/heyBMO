@@ -13,9 +13,10 @@ import { BrainError } from '../providers/types.ts';
 import type { Engine } from './engine.ts';
 
 export type Memory = { keep: LocalKeep; idleMin: number };
-// BMO's prompt and tools take 6-7k tokens: 16k and one slot leave the conversation room and BMO's voice the VRAM
-// (Gemma 4 12B: 8.1 GB, against 9.3 GB with 32k and four slots)
-export const CONTEXT = 16384;
+// BMO's prompt and tools take about 9k tokens (llama-server.log, 2026-12-20): 16k left the conversation 7k, a few
+// turns with tools. 32k and one slot: picks.ts doubles the KV cache measured at 16k, exact for full-attention models
+// and more than enough for sliding-window ones, whose global layers alone grow (Gemma 4 12B: 8.1 GB at 16k)
+export const CONTEXT = 32768;
 
 // A server left by a daemon that died without stopping it (its PID in server.pid): stopped if that PID still runs
 // this engine's llama-server, and only then

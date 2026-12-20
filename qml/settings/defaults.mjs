@@ -9,6 +9,8 @@ export const DEFAULTS = {
     motion: "smooth",
     // "last" brings back the window while it is open, "island" always opens the Island
     shortcut: "last",
+    // his window floats over the others; off, niri tiles it in the layout like any app's
+    windowFloat: true,
     // he dances to the music that plays (MPRIS), and watches a video on his screen
     danceMusic: true,
     // he wears his winter sweater from December to February (face/sweater.mjs)

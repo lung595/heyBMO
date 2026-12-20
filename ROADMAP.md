@@ -17,7 +17,7 @@ Ideas, not promises, and no dates. The sections come in this order, each one bui
 - [x] BMO in the bar: a DankBar widget (Add widget, left or right) and, if asked, the closed Island by its clock. His real face at 34 x 28, Smooth or Pixel LCD; lit 10 s after an event, then his backlight fades off (standby); asleep in the night light's hours with Zz; a reaction to the notification kinds checked, a new song, a reminder, a reply ready, and a sign in his corner. Click: the chat; hold and drag: his window opens where you drop him.
 - [x] The open Island: a chat with the transcript, the reply as it streams, confirmation cards and a text field.
 - [x] Two looks for everything: Smooth, or Spider-Verse (12 drawings a second, halftone, smears) where the big moves get a comic freeze frame with English lettering. Switch in Settings › Motion or by asking BMO.
-- [x] Gags: a fart (asked, or rarely on his own, with a spoken excuse) and a "hey" face for a bare greeting in Spider-Verse (1 in 5).
+- [x] Gags: a fart (asked, or rarely on his own, with a spoken excuse) and a "hey" face for any greeting in Spider-Verse (1 in 5, the model's call on a winning roll).
   - [x] The "hey" face redrawn from the user's own mockup, with a "HEY!" comic panel in Spider-Verse.
 - [x] The Spider-Verse panels printed like a comic: one layout for every panel (BMO whole in the middle, his feet in the panel), a balloon drawn and lettered by hand, the words in the same hand, Ben-Day dots that stay put with a plate out of register, heavier ink at the lower right, a white gutter.
 - [x] Knocked over by a hard grab while he moves: seven falls, he gets up by himself with a line he says aloud.
@@ -63,7 +63,7 @@ Ideas, not promises, and no dates. The sections come in this order, each one bui
 
 ## Tools and permissions
 
-- [x] Media: Feishin, Jellyfin Desktop, Jellyseerr.
+- [x] Media: any MPRIS player and the default one (search by name in Dux Music), Feishin, Jellyfin Desktop, Jellyseerr.
 - [x] Apps and niri windows, system settings.
 - [x] Terminal and files.
 - [x] The clipboard, the notifications and do-not-disturb, the windows and screenshots, each with its own Off / Ask / Allowed in Settings › Approvals.
@@ -86,7 +86,7 @@ Chosen by the user, in this order. Every action that sends or changes something 
 - [ ] A to-do list he keeps for you.
 - [ ] A morning brief: the weather, the agenda, the important mails, the reminders.
 - [ ] Tidying files (Downloads first), each move on a card.
-- [ ] A check for system updates, with the "T'es en manque hein !" gag.
+- [x] A check for system updates, with the "T'es en manque hein !" gag (only with BMO in view); updating also updates the DMS plugins, never one with local changes.
 - [ ] Explaining a screenshot of a window or of an error.
 - [ ] Home Assistant for the smart home, once there is hardware to drive.
 - [ ] Web search, with its sources.

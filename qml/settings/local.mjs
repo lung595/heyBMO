@@ -2,6 +2,8 @@
 // engine's line, each model's facts on this PC (measured or estimated), the catalogue's filters, the download's speed
 // and the memory setting's note. Pure, so node tests it (test/qml/local.test.ts).
 
+import { words } from "./search.mjs";
+
 export const BACKENDS = { "cuda-13": "CUDA 13", "cuda-12": "CUDA 12", vulkan: "Vulkan", cpu: "the processor" };
 
 // "7.2 GB", "873 MB"
@@ -71,12 +73,20 @@ export function why(p, hw) {
     return "";
 }
 
-// The catalogue's filters (Fits this PC, Tools, Vision, Good French, Fast) and its size: all, s (up to 3 GB), m (3 to
-// 7), l (over 7)
-export function filter(picks, on, bucket) {
+// The catalogue's filters (Fits this PC, Tools, Vision, Good French, Fast), its size: all, s (up to 3 GB), m (3 to
+// 7), l (over 7), and the words typed in its search, each found in the name (folded as the settings' search folds)
+export function filter(picks, on, bucket, query = "") {
     const gb = (p) => p.bytes / 1e9;
+    const typed = words(query).map((w) => w.t);
+    const named = (p) => {
+        const name = words(p.name ?? "")
+            .map((w) => w.t)
+            .join(" ");
+        return typed.every((t) => name.includes(t));
+    };
     return (picks ?? []).filter(
         (p) =>
+            named(p) &&
             (!on.includes("fits") || p.fits) &&
             (!on.includes("tools") || p.tools >= 12) &&
             (!on.includes("vision") || p.vision) &&
@@ -90,6 +100,13 @@ export function filter(picks, on, bucket) {
                     ? gb(p) > 7
                     : true),
     );
+}
+
+// the line in place of an empty list: the words typed, and the filters when they also narrow it
+export function noMatch(query, on, bucket) {
+    const filtered = on.length > 0 || bucket !== "all";
+    if (!query.trim()) return "No model matches these filters.";
+    return `No model matches "${query.trim()}"${filtered ? " with these filters" : ""}.`;
 }
 
 // a model of the catalogue against what is on disk and in use: use (the brain's now), have (installed), get, pulling

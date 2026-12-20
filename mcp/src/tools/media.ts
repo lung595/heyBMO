@@ -1,8 +1,19 @@
-// Sound: the media player, the volume, where the sound goes.
+// Sound: the media players (any MPRIS one, music/mpris.ts), the volume, where the sound goes.
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { change } from '../island.ts';
 import { KINDS } from '../music/find.ts';
+import {
+  ACTIONS,
+  control,
+  defaultPlayer,
+  nowLine,
+  pick,
+  players,
+  sameApp,
+  setVolume,
+  startDefault,
+} from '../music/mpris.ts';
 import { playMusic, SOURCES } from '../music/play.ts';
 import { ok, run, text } from '../run.ts';
 
@@ -11,21 +22,47 @@ export function registerMedia(s: McpServer): void {
     'media_control',
     {
       description:
-        'Control the media player (MPRIS, through DMS): play, pause, toggle, next, previous, stop, or list players.',
-      inputSchema: { action: z.enum(['play', 'pause', 'playPause', 'next', 'previous', 'stop', 'list']) },
+        "Control any music or video player over MPRIS: the one playing, else the user's default player, else another (player names one). play, pause, playPause, next, previous, stop; status: what plays; volume: the player's own volume (value 0-100, none reads it; the PC's is the volume tool); list: the players, the default one marked. With no player running, play and playPause open the default player first.",
+      inputSchema: {
+        action: z.enum([...ACTIONS, 'status', 'volume', 'list']),
+        value: z.number().int().min(0).max(100).optional(),
+        player: z.string().max(100).optional(),
+      },
     },
-    async ({ action }) => ok(await run('dms', ['ipc', 'call', 'mpris', action])),
+    async ({ action, value, player }) => {
+      const [all, def] = await Promise.all([players(), defaultPlayer()]);
+      const none = `no player is running${def ? ` (the default one is ${def})` : ''}`;
+      if (action === 'list')
+        return text(
+          all.length
+            ? all.map((p) => (sameApp(p.desktop, def) ? '* ' : '  ') + nowLine(p)).join('\n')
+            : `No ${none.slice(3)}.`,
+        );
+      let p = pick(all, def, player);
+      if (!p && player)
+        return text(`No running player is called "${player}" (${all.map((x) => x.name).join(', ') || none}).`, true);
+      if (!p) {
+        if (action !== 'play' && action !== 'playPause') return text(`Nothing plays: ${none}.`, action !== 'status');
+        const started = await startDefault(def);
+        if (typeof started === 'string') return text(started, true);
+        p = started;
+      }
+      if (action === 'status' || (action === 'volume' && value === undefined)) return text(nowLine(p));
+      const err = action === 'volume' ? await setVolume(p, value ?? 0) : await control(p, action);
+      return err ? text(err, true) : text(`${p.name}: ${action}${action === 'volume' ? ` ${value}%` : ''} done.`);
+    },
   );
 
   s.registerTool(
     'play_music',
     {
       description:
-        "Play (or only search) a precise album, playlist, artist or song by name: Feishin, the user's main player " +
-        "(its server's library, Feishin opened first if it is not running: no open_app needed), then the music " +
-        'folder; YouTube Music or a Spotify link only when asked. Give the ' +
+        "Play (or only search) a precise album, playlist, artist or song by name: the user's default player when it can " +
+        'search its library (Dux Music), Feishin when installed (opened first if it is not running: no open_app ' +
+        'needed), then the music folder; YouTube Music or a Spotify link only when asked. A player that cannot ' +
+        'search by name is said so. Give the ' +
         'title in name and the artist apart ("Discovery", "Daft Punk"); for an artist, the artist in name. Leave ' +
-        'source out unless the user names a player. action random plays one album at random from the library (Feishin, ' +
+        'source out unless the user names a player (player: the default one). action random plays one album at random from the library (the player, Feishin, ' +
         'else the music folder), of the artist when given: no name needed. Playing shows the user a card first.',
       inputSchema: {
         action: z.enum(['play', 'search', 'random']).default('play'),

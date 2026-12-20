@@ -206,6 +206,9 @@ async function desk(confirm: string, remote: object, approvals?: object) {
     await writeFile(join(bin, name), `#!/bin/sh\necho "${name} $*" >> "$(dirname "$0")/log"\n${body}\n`);
     await chmod(join(bin, name), 0o755);
   }
+  // no default player, and not in the log: the user's (Dux Music, say) never answers a test
+  await writeFile(join(bin, 'xdg-mime'), '#!/bin/sh\n');
+  await chmod(join(bin, 'xdg-mime'), 0o755);
   await feishinConfig(dir, remote);
   const music = join(dir, 'Musique');
   await mkdir(join(music, 'Air', 'Moon Safari'), { recursive: true });
@@ -221,6 +224,8 @@ async function desk(confirm: string, remote: object, approvals?: object) {
     XDG_CACHE_HOME: dir,
     XDG_DATA_HOME: dir,
     CLAUDE_CONFIG_DIR: dir,
+    // no session bus: the desktop's players are never read
+    DBUS_SESSION_BUS_ADDRESS: 'unix:path=/nonexistent',
     PATH: `${bin}:${process.env.PATH}`,
   };
   const c = new Client({ name: 'test', version: '0' });

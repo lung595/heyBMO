@@ -12,6 +12,7 @@ import { BUNDLED, Catalogues, parseCatalogue } from '../src/local/catalogue.ts';
 import { type Hardware, ramBandwidth } from '../src/local/hardware.ts';
 import { LocalAI } from '../src/local/local.ts';
 import { cardGBs, device, type Entry, estimate, needMiB, picks } from '../src/local/picks.ts';
+import { CONTEXT } from '../src/local/runner.ts';
 
 const tmp = () => mkdtemp(join(tmpdir(), 'bmo-picks-'));
 const shipped = JSON.parse(await readFile(BUNDLED, 'utf8'));
@@ -60,7 +61,7 @@ test('the RAM bandwidth comes from the modules udev lists, a graphics card from 
   assert.equal(cardGBs('AMD GPU', 8176), 287);
 });
 
-test("the memory a model takes is its GGUF, its 16k KV cache and llama.cpp's buffers: as measured on the 5080", () => {
+test("the memory a model takes is its GGUF, its KV cache and llama.cpp's buffers: as measured on the 5080", () => {
   const d = device(DESKTOP);
   // VRAM taken with 16k and one slot (nvidia-smi, 2026-12-13): within 7 %
   const measured: [string, number][] = [
@@ -72,7 +73,8 @@ test("the memory a model takes is its GGUF, its 16k KV cache and llama.cpp's buf
     ['Qwen3.5-2B', 2700],
   ];
   for (const [id, mib] of measured) {
-    const need = needMiB(by(id), d);
+    // measured at 16k: the KV cache counted for the rest of the context (32k) taken back out
+    const need = needMiB(by(id), d) - (by(id).kvMiB * (CONTEXT - 16384)) / 16384;
     assert.ok(Math.abs(need - mib) / mib < 0.07, `${id}: ${need} against ${mib}`);
   }
   // a shared GPU holds the weights a card leaves in RAM too
