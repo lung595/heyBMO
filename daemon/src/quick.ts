@@ -542,6 +542,8 @@ const RESULT = {
   installed: ['installé', 'installed'],
   removed: ['retiré', 'removed'],
   failed: ['raté', 'failed'],
+  // a DMS plugin left alone: its folder holds the user's changes
+  kept: ['gardé (modifs locales)', 'kept (local changes)'],
 } as const;
 type Change = { name: string; from: string; to: string; result: keyof typeof RESULT };
 // shortcut: at most ROWS rows on his small screen, the rest counted; a full list would need a scrolling card
@@ -559,7 +561,9 @@ export function changesOf(text: string): Change[] | null {
 }
 function changeTable(all: Change[], fr: boolean): string {
   const k = fr ? 0 : 1;
-  const sorted = [...all].sort((a, b) => Number(b.result === 'failed') - Number(a.result === 'failed'));
+  // what needs the user first: the failures, then the plugins kept
+  const rank = (c: Change) => (c.result === 'failed' ? 2 : c.result === 'kept' ? 1 : 0);
+  const sorted = [...all].sort((a, b) => rank(b) - rank(a));
   const rows = sorted
     .slice(0, ROWS)
     .map((c) => `| ${c.name} | ${c.from || '–'} | ${c.to || '–'} | ${RESULT[c.result][k]} |`);
@@ -584,10 +588,11 @@ const updates: Act = async (lang, call) => {
         )
       : failed(lang, r.text);
   const bad = all.filter((c) => c.result === 'failed').length;
-  const done = all.length - bad;
+  const kept = all.filter((c) => c.result === 'kept').length;
+  const done = all.length - bad - kept;
   const restart = /restart needed: yes/.test(r.text);
-  const fr = `${done} mis à jour${bad ? `, ${bad} raté${bad > 1 ? 's' : ''}` : ''}.${restart ? ' Il faudra redémarrer le PC.' : ''}`;
-  const en = `${done} updated${bad ? `, ${bad} failed` : ''}.${restart ? ' The PC needs a restart.' : ''}`;
+  const fr = `${done} mis à jour${bad ? `, ${bad} raté${bad > 1 ? 's' : ''}` : ''}${kept ? `, ${kept} plugin${kept > 1 ? 's' : ''} gardé${kept > 1 ? 's' : ''} (modifs locales)` : ''}.${restart ? ' Il faudra redémarrer le PC.' : ''}`;
+  const en = `${done} updated${bad ? `, ${bad} failed` : ''}${kept ? `, ${kept} plugin${kept > 1 ? 's' : ''} kept (local changes)` : ''}.${restart ? ' The PC needs a restart.' : ''}`;
   return pick(
     lang,
     [

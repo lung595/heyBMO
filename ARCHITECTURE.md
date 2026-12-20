@@ -104,7 +104,10 @@ what can cut BMO off is asked); `screen`, `power_profile`; `pc_power` (locks at 
 target; sleep, restart and shut down through systemctl after a card). The access categories, each off, ask or allowed in
 Settings › Approvals: `system_info` (System info: the PC's state from /proc and /sys, `mcp/src/system/`);
 `install_updates` (the whole update on `run_shell`'s admin card: `pkexec dnf upgrade --refresh -y`, then `flatpak update`
-on the same row, then `dnf needs-restarting -r`; it forgets the updates `system_info` kept);
+on the same row, then DMS's plugins as the user: `dms plugins update --all --check`, then `dms plugins update <id>`
+for each, never one whose folder holds changes not committed or commits not pushed (DMS clones a fresh copy in place
+of a folder whose pull fails), which is kept and listed; then `dnf needs-restarting -r`; it forgets the updates
+`system_info` kept);
 `clipboard` (Clipboard: wl-paste and wl-copy); `notifications` (Notifications: DMS's history in
 `~/.cache/dms/notification_history.json`, `notify-send`, do-not-disturb through `dms ipc`); `list_windows`,
 `focus_window`, `move_window`, `close_window` (by id, or every window of an app), `screenshot` (Windows and screenshots: niri; a screen through `dms screenshot`,
