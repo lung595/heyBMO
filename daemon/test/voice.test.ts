@@ -52,13 +52,26 @@ process.on('SIGINT', () => { clearInterval(t); process.exit(0); });
 const WHISPER = `#!/usr/bin/env node
 const a = process.argv; console.log('  bonjour  Bmo (' + a[a.indexOf('-l') + 1] + ', ' + require('fs').statSync(a[a.indexOf('-f') + 1]).size + ' o)');
 `;
+const TRANSCRIBE = `#!/usr/bin/env node
+const fs = require('fs');
+const a = process.argv;
+const wav = a.find(x => x.endsWith('.wav'));
+const lang = a.includes('-l') ? a[a.indexOf('-l') + 1] : 'auto';
+const out = a[a.indexOf('-o') + 1];
+const assert = (ok, msg) => { if (!ok) { console.error(msg); process.exit(2); } };
+assert(a.includes('--style') && a[a.indexOf('--style') + 1] === 'clean', 'no clean style');
+assert(a.includes('--timestamps') && a[a.indexOf('--timestamps') + 1] === 'none', 'no timestamps none');
+fs.writeFileSync(out, '  bonjour  Cohere (' + lang + ', ' + fs.statSync(wav).size + ' o)  ');
+`;
 
 test('listen: level, warn, heard', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'bmo-v-'));
   await writeFile(join(dir, 'pw-record'), PWREC);
   await writeFile(join(dir, 'whisper'), WHISPER);
+  await writeFile(join(dir, 'transcribe'), TRANSCRIBE);
   await chmod(join(dir, 'pw-record'), 0o755);
   await chmod(join(dir, 'whisper'), 0o755);
+  await chmod(join(dir, 'transcribe'), 0o755);
   const env = {
     ...process.env,
     PATH: dir + ':' + process.env.PATH,
@@ -69,6 +82,8 @@ test('listen: level, warn, heard', async () => {
     BMO_MODELS_DEV_URL: 'http://127.0.0.1:9/none',
     BMO_HISTORY: join(dir, 'history.json'),
     BMO_WHISPER: join(dir, 'whisper'),
+    BMO_TRANSCRIBE: join(dir, 'transcribe'),
+    BMO_COHERE_MODEL: join(dir, 'cohere.gguf'),
   };
   const d = spawn(process.execPath, [join(import.meta.dirname, '../src/main.ts'), '--serve'], {
     env,
@@ -117,13 +132,27 @@ test('listen: level, warn, heard', async () => {
     assert.ok(evs.some((e) => e.type === 'listen' && e.on === false));
     assert.ok(!evs.some((e) => e.type === 'warn' && e.warn), 'a normal level gives no warning');
 
+    // Cohere Nano: transcribe.cpp's CLI, its output file, and the same cleanup
+    c.write(JSON.stringify({ type: 'listen', on: true, lang: 'auto', engine: 'cohere' }) + '\n');
+    await next('listen');
+    for (let i = 0; i < 14; i++) await next('level');
+    c.write(JSON.stringify({ type: 'listen', on: false }) + '\n');
+    const hc = await next('heard');
+    assert.match(hc.text, /^bonjour Cohere \(auto, \d+ o\)$/);
+    assert.ok(Number(hc.text.match(/(\d+) o/)[1]) > 16000, 'about half a second or more of audio');
+    assert.deepEqual(
+      (await readdir(dir)).filter((n) => n.startsWith('bmo-voice')),
+      [],
+      'Cohere’s recording and output are not kept',
+    );
+
     // a cancelled recording gives no text
     c.write(JSON.stringify({ type: 'listen', on: true }) + '\n');
     await next('level');
     c.write(JSON.stringify({ type: 'listen', cancel: true }) + '\n');
     assert.equal((await next('listen')).on, false);
     await new Promise((r) => setTimeout(r, 300));
-    assert.equal(evs.filter((e) => e.type === 'heard').length, 1);
+    assert.equal(evs.filter((e) => e.type === 'heard').length, 2);
 
     // a start while recording (the chat lost track of it) starts over: the first part is not transcribed
     c.write(JSON.stringify({ type: 'listen', on: true }) + '\n');

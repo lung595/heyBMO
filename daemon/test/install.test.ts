@@ -265,6 +265,38 @@ test('no Vulkan: the build is for the processor, the model the small one', async
   assert.ok(existsSync(join(f.data, 'models', 'ggml-small-q5_1.bin')));
 });
 
+test('Cohere Nano: transcribe.cpp built for the processor, then its GGUF model', async () => {
+  const f = await fake();
+  await f.inst.start(['transcribe', 'cmodel']);
+  const s = await settle(f);
+  assert.equal(row(s, 'build').status, 'ok');
+  assert.ok(f.ran.some((a) => a[0] === 'git' && a.includes('v0.6.0') && a.some((x) => x.includes('transcribe.cpp'))));
+  const cmake = f.ran.find((a) => a[0] === 'cmake' && a[1] === '-S');
+  assert.ok(cmake?.includes('-DTRANSCRIBE_VULKAN=OFF'));
+  assert.ok(f.ran.some((a) => a[0] === 'cmake' && a[1] === '--build' && a.includes('transcribe-cli')));
+  assert.equal(row(s, 'transcribe').status, 'ok');
+  assert.equal(row(s, 'cmodel').status, 'ok');
+  assert.equal(row(s, 'transcribe').cap, 'dictation');
+  assert.equal(row(s, 'transcribe').big, true);
+  assert.ok(existsSync(join(f.data, 'transcribe', 'build', 'bin', 'transcribe-cli')));
+  assert.ok(existsSync(join(f.data, 'models', 'cohere-transcribe-2.0-nano-Q8_0.gguf')));
+
+  // choosing Cohere without its files offers what it needs; the two items leave the default Install all
+  const g = await fake();
+  const offer = await g.inst.offer('cohere');
+  assert.equal(offer?.type, 'offer');
+  assert.deepEqual(offer?.plan.ids, ['build', 'transcribe', 'cmodel']);
+  const h = await fake({
+    found: ['git', 'node', 'pw-play', 'pw-record', 'secret-tool', 'claude', 'pkexec', 'nmcli', 'uv'],
+  });
+  // Whisper installed: Cohere stays optional in the Dependencies rows
+  await h.inst.start(['whisper', 'wmodel']);
+  await settle(h);
+  const st = await h.inst.state();
+  assert.equal(row(st, 'transcribe').status, 'missing');
+  assert.equal(row(st, 'cmodel').status, 'missing');
+});
+
 test('the light voice: BMO fetches his own uv, a venv with Piper, checked by a line never played', async () => {
   const f = await fake({ found: BASE.filter((b) => b !== 'uv') });
   // uv's release as published: a folder holding uv and uvx

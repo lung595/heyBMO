@@ -111,6 +111,7 @@ Item {
             mouseClick(root.find(island, i => i.modelData?.id === "voice" && i.count !== undefined));
             compare(island.section, "voice");
             verify(root.row(island, "voiceLang"));
+            verify(root.row(island, "dictationEngine"));
         }
 
         function test_2_search_reads_accents_french_and_typos() {
@@ -196,6 +197,17 @@ Item {
             compare(service.data.winterOutfit, false);
             compare(settings.winterOutfit, false);
             service.savePluginData("heybmo", "winterOutfit", true);
+            // the hearing engine, a two-choice M3E picker
+            wide.open("voice");
+            const engine = root.row(wide, "dictationEngine");
+            verify(engine);
+            const picker = root.find(engine, i => i.options !== undefined);
+            verify(picker);
+            compare(picker.value, "whisper");
+            picker.picked("cohere");
+            compare(service.data.dictationEngine, "cohere");
+            compare(settings.dictationEngine, "cohere");
+            service.savePluginData("heybmo", "dictationEngine", "whisper");
         }
 
         function test_6_soon_rows_are_greyed_and_do_nothing() {

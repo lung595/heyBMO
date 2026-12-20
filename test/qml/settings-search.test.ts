@@ -108,7 +108,7 @@ test('nothing holds every word: the closest settings come, marked partial', () =
 test('the results by section: counts for the rail, the best of each, the first for Enter', () => {
   const g: any = group(search(index, 'dictée'), BY_ID);
   // general: the dictation shortcut; system: Dependencies and its dictation card
-  assert.deepEqual(g.counts, { general: 1, voice: 4, system: 2 });
+  assert.deepEqual(g.counts, { general: 1, voice: 5, system: 2 });
   assert.equal(g.firsts.voice, 'voiceLang');
   assert.deepEqual(g.first, { id: 'dictTargetLink', section: 'general' });
 });
@@ -159,6 +159,7 @@ test('BMO plays every setting the page changes, and the brain and trust from the
     ['expressiveVoice', ['hybrid-bmo', 'hybrid-fish', 'm3', 'fish', 'fast']],
     ['chatLang', ['fr', 'en', 'auto']],
     ['voiceLang', ['fr', 'en', 'auto']],
+    ['dictationEngine', ['whisper', 'cohere']],
     ['shortcut', ['last', 'island']],
     ['trust', ['ask', 'readonly', 'all']],
   ] as const)
@@ -168,6 +169,8 @@ test('BMO plays every setting the page changes, and the brain and trust from the
     }
   assert.equal(reaction('chatLang', 'en', {})!.bubble, 'Hi!');
   assert.equal(reaction('voiceLang', 'fr', { listenSign: 'glow' })!.sign, 'glow');
+  assert.equal(reaction('dictationEngine', 'cohere', {})!.title, 'Cohere Nano');
+  assert.match(reaction('dictationEngine', 'cohere', {})!.sub!, /processor/);
   assert.equal(
     reaction('brain', 'claude', { model: 'Claude Sonnet 5.5', provider: 'Claude' })!.title,
     'Claude Sonnet 5.5',

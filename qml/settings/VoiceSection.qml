@@ -119,6 +119,23 @@ Column {
             }
         }
         SettingRow {
+            settingKey: "dictationEngine"
+            below: Choice {
+                options: [
+                    {
+                        "value": "whisper",
+                        "label": "Whisper"
+                    },
+                    {
+                        "value": "cohere",
+                        "label": "Cohere Nano"
+                    }
+                ]
+                value: section.store.dictationEngine
+                onPicked: v => section.store.setDictationEngine(v)
+            }
+        }
+        SettingRow {
             settingKey: "dictTarget"
             below: Choice {
                 options: [

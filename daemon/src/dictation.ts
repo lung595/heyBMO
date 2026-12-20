@@ -1,13 +1,14 @@
 // Space held in the chat: record, stream the level and the mic warnings, then hand back the text for review, with
 // the voice dictionary's words given to whisper and its replacements applied.
 import type { Socket } from 'node:net';
-import type { ServerEvent } from '../../shared/protocol.ts';
+import type { DictationEngine, ServerEvent } from '../../shared/protocol.ts';
 import type { Dictionary } from './dictionary.ts';
-import { Mic, transcribe, type Warn } from './voice.ts';
+import { dictationEngine, Mic, transcribe, type Warn } from './voice.ts';
 
 export class Dictation {
   private readonly mic = new Mic();
   private lang = 'fr';
+  private engine: DictationEngine = 'whisper';
   private warned: Warn = null;
   // the chat that started the recording
   private owner: Socket | null = null;
@@ -23,7 +24,7 @@ export class Dictation {
     if (m.cancel) {
       this.mic.cancel();
       this.broadcast({ type: 'listen', on: false });
-    } else if (m.on) this.start(m.lang, from);
+    } else if (m.on) this.start(m.lang, m.engine, from);
     else this.finish();
   }
 
@@ -39,10 +40,11 @@ export class Dictation {
   }
 
   // a second start while recording (the chat lost track of the first one): the recording starts over
-  private start(lang: unknown, from: Socket): void {
+  private start(lang: unknown, engine: unknown, from: Socket): void {
     this.mic.cancel();
     this.owner = from;
     if (typeof lang === 'string') this.lang = lang;
+    this.engine = dictationEngine(engine);
     this.warned = null;
     this.broadcast({ type: 'warn', warn: null });
     this.mic.start(
@@ -67,7 +69,7 @@ export class Dictation {
       .then((pcm) => {
         this.broadcast({ type: 'listen', on: false });
         this.warn(judge.end());
-        return transcribe(pcm, this.lang, this.dictionary.prompt());
+        return transcribe(pcm, this.lang, this.dictionary.prompt(), this.engine);
       })
       .then(
         (text) => this.broadcast({ type: 'heard', text: text && this.dictionary.heard(text) }),

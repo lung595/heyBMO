@@ -30,6 +30,8 @@ export const DEFAULTS = {
     sleepAfter: 5,
     // "fr", "en" or "auto"
     voiceLang: "fr",
+    // what turns speech into text: "whisper" (whisper.cpp) or "cohere" (Cohere Transcribe 2.0 Nano)
+    dictationEngine: "whisper",
     chatLang: "fr",
     // the brain: a provider (claude: the subscription's CLI) and one of its models
     provider: "claude",

@@ -165,6 +165,7 @@ test("the / menu filters on each letter, opens a command's choices, and says whe
     'fall',
     'swap',
     'poke',
+    'export',
     'help',
     'exit',
     'clear',

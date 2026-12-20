@@ -1,14 +1,15 @@
 // Bmo's ears: records the default microphone with pw-record --raw (16 kHz mono, 16-bit samples; without
 // --raw it writes an encoded file to stdout, which reads as full-scale noise), reports the level
 // every 40 ms, warns when the mic is too quiet or clips, and turns the recording into text with
-// whisper.cpp (built by the installer, Settings › System › Dependencies, or by scripts/install-whisper.sh).
+// whisper.cpp (default) or Cohere Transcribe 2.0 Nano through transcribe.cpp. Built by the installer,
+// Settings › System › Dependencies, or by scripts/install-whisper.sh and scripts/install-cohere.sh.
 import { type ChildProcessByStdio, spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { rm, writeFile } from 'node:fs/promises';
+import { readFile, rm, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import type { Readable } from 'node:stream';
-import { LANGS } from '../../shared/protocol.ts';
+import { DICTATION_ENGINES, type DictationEngine, LANGS } from '../../shared/protocol.ts';
 import { DATA_DIR } from './config.ts';
 import { named } from './names.ts';
 
@@ -26,11 +27,24 @@ const whisper = () =>
 const model = () =>
   process.env.BMO_WHISPER_MODEL ||
   first([join(DATA_DIR, 'models/ggml-large-v3-turbo-q5_0.bin'), join(DATA_DIR, 'models/ggml-small-q5_1.bin')]);
+// Cohere Transcribe 2.0 Nano's GGUF, through transcribe.cpp's CLI
+const transcribeCli = () =>
+  process.env.BMO_TRANSCRIBE ||
+  first([
+    join(DATA_DIR, 'transcribe/build/bin/transcribe-cli'),
+    join(homedir(), '.local/src/transcribe.cpp/build/bin/transcribe-cli'),
+  ]);
+const cohereModel = () => process.env.BMO_COHERE_MODEL || join(DATA_DIR, 'models/cohere-transcribe-2.0-nano-Q8_0.gguf');
 // Silero voice detection: without it whisper invents a phrase on silence ("Merci d'avoir regardé cette vidéo !")
 const VAD = join(DATA_DIR, 'models/ggml-silero-v5.1.2.bin');
-// whisper and a model are there (else holding Space offers to install them)
-// (a whisper given by BMO_WHISPER is the developer's own, taken as ready)
-export const dictationReady = () => !!process.env.BMO_WHISPER || (existsSync(whisper()) && existsSync(model()));
+export const dictationEngine = (v: unknown): DictationEngine =>
+  (DICTATION_ENGINES as readonly string[]).includes(String(v)) ? (v as DictationEngine) : 'whisper';
+// the chosen engine and a model are there (else holding Space offers to install what is missing)
+// (an engine given by BMO_WHISPER / BMO_TRANSCRIBE is the developer's own, taken as ready)
+export const dictationReady = (engine: DictationEngine = 'whisper') =>
+  engine === 'cohere'
+    ? !!process.env.BMO_TRANSCRIBE || (existsSync(transcribeCli()) && existsSync(cohereModel()))
+    : !!process.env.BMO_WHISPER || (existsSync(whisper()) && existsSync(model()));
 
 export type Level = { rms: number; peak: number };
 export type Warn = 'low' | 'clip' | null;
@@ -180,13 +194,29 @@ export const echoed = (t: string, prompt: string): boolean =>
 
 let takes = 0;
 
-// prompt: the voice dictionary's words (dictionary.ts), so whisper spells them right. The recording is deleted once
-// whisper has read it: the user's voice is not kept.
-export async function transcribe(pcm: Buffer, lang: string, prompt = ''): Promise<string> {
+// prompt: the voice dictionary's words (dictionary.ts), so whisper spells them right. Cohere has no prompt words:
+// the dictionary's replacement rules still apply after transcription. The recording is deleted once the engine has
+// read it: the user's voice is not kept.
+export async function transcribe(
+  pcm: Buffer,
+  lang: string,
+  prompt = '',
+  engine: DictationEngine = 'whisper',
+): Promise<string> {
   if (pcm.length < RATE * 2 * 0.3) return ''; // under 0.3 s: a slip of the key
-  // a file per call: a second dictation's whisper can run while the first one's does
+  // a file per call: a second dictation can run while the first one's does
   const file = join(process.env.XDG_RUNTIME_DIR || '/tmp', `bmo-voice-${process.pid}-${++takes}.wav`);
   await writeFile(file, wav(pcm));
+  const out = `${file}.txt`;
+  try {
+    return engine === 'cohere' ? await transcribeCohere(file, out, lang) : await transcribeWhisper(file, lang, prompt);
+  } finally {
+    await rm(file, { force: true });
+    if (engine === 'cohere') await rm(out, { force: true });
+  }
+}
+
+function transcribeWhisper(file: string, lang: string, prompt: string): Promise<string> {
   return new Promise<string>((done, fail) => {
     const args = [
       '-m',
@@ -219,5 +249,33 @@ export async function transcribe(pcm: Buffer, lang: string, prompt = ''): Promis
         ? fail(new Error('whisper quit (' + code + ') ' + err.trim().split('\n').pop()))
         : done(((t) => (madeUp(t) || echoed(t, prompt) ? '' : t))(out.replace(/\s+/g, ' ').trim())),
     );
-  }).finally(() => rm(file, { force: true }));
+  });
+}
+
+function transcribeCohere(file: string, out: string, lang: string): Promise<string> {
+  return new Promise<string>((done, fail) => {
+    const args = ['-m', cohereModel(), '--style', 'clean', '--timestamps', 'none', '-q', '-o', out];
+    // auto is no -l flag for Cohere; its auto mode does not report the language, and short clips do better with one
+    if (lang !== 'auto') args.push('-l', (LANGS as readonly string[]).includes(lang) ? lang : 'fr');
+    args.push(file);
+    const p = spawn(named('bmo-ears', transcribeCli()), args, { stdio: ['ignore', 'pipe', 'pipe'] });
+    let err = '';
+    p.stdout.resume();
+    p.stderr.on('data', (d) => {
+      err = (err + d).slice(-500);
+    });
+    p.on('error', (e) => fail(new Error('Cohere : ' + e.message)));
+    p.on('exit', (code) => {
+      if (code) {
+        fail(new Error('Cohere quit (' + code + ') ' + err.trim().split('\n').pop()));
+        return;
+      }
+      readFile(out, 'utf8')
+        .then((text) => {
+          const t = text.replace(/\s+/g, ' ').trim();
+          done(madeUp(t) ? '' : t);
+        })
+        .catch(fail);
+    });
+  });
 }

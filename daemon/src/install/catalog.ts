@@ -126,6 +126,34 @@ export const ITEMS: Item[] = [
     secs: 70,
     version: 'v3 turbo',
   },
+  // optional second hearing engine, chosen in Settings › Voice: built on the processor, so it never needs Vulkan
+  {
+    id: 'transcribe',
+    cap: 'dictation',
+    kind: 'user',
+    name: 'Cohere Transcribe',
+    mono: 'transcribe-cli 0.6.0',
+    use: 'Turns your voice into text with Cohere Nano, on the processor. BMO builds it here.',
+    needs: ['build', 'git'],
+    dl: 8,
+    disk: 200,
+    secs: 90,
+    big: true,
+    version: '0.6.0',
+  },
+  {
+    id: 'cmodel',
+    cap: 'dictation',
+    kind: 'user',
+    name: 'Cohere Nano model',
+    mono: 'cohere-transcribe-2.0-nano-Q8_0',
+    use: 'What Cohere hears with: smaller and more accurate in French, on the processor.',
+    dl: 504,
+    disk: 504,
+    secs: 60,
+    big: true,
+    version: '2.0 Nano',
+  },
   tool('nmcli', 'Wi-Fi and network', 'nmcli', 'NetworkManager', 'Join a network, say why the internet is down'),
   tool('bluetoothctl', 'Bluetooth', 'bluetoothctl', 'bluez', 'Connect your headphones, switch Bluetooth'),
   tool('pactl', 'Sound', 'pactl', 'pulseaudio-utils', 'Volume, speakers or headset, the microphone'),
@@ -409,6 +437,9 @@ export type Files = {
   // Windows builds only), and then BMO builds it
   whisper: Record<'vulkan' | 'cpu', Pinned | null>;
   whisperGit: { url: string; tag: string };
+  // Cohere Transcribe 2.0 Nano through transcribe.cpp: its release ships libraries only, so BMO builds the CLI
+  transcribeGit: { url: string; tag: string };
+  cohereModel: Pinned & { name: string };
   chatterbox: string;
 };
 export const FILES: Files = {
@@ -446,6 +477,13 @@ export const FILES: Files = {
   },
   whisper: { vulkan: null, cpu: null },
   whisperGit: { url: `${GH}/ggml-org/whisper.cpp`, tag: 'v1.8.3' },
+  transcribeGit: { url: `${GH}/handy-computer/transcribe.cpp`, tag: 'v0.6.0' },
+  cohereModel: {
+    name: 'cohere-transcribe-2.0-nano-Q8_0.gguf',
+    url: `${HF}/handy-computer/cohere-transcribe-2.0-nano-gguf/resolve/main/cohere-transcribe-2.0-nano-Q8_0.gguf`,
+    sha256: '2afb16bce03e75f2c25aefc3dbc0eaba8734a98a6ddb3bba50147d6b6fcbcd89',
+    mb: 504,
+  },
   // Chatterbox at the commit the voice lab's venv runs (M3, multilingual v3)
   chatterbox: 'git+https://github.com/resemble-ai/chatterbox@ab55923c27757c90cfcc407baa57dc25a7d25217',
 };

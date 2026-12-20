@@ -23,6 +23,7 @@ Item {
     property string expressiveVoice: load("expressiveVoice")
     property int sleepAfter: load("sleepAfter")
     property string voiceLang: load("voiceLang")
+    property string dictationEngine: load("dictationEngine")
     property string chatLang: load("chatLang")
     property string provider: load("provider")
     property string model: load("model")
@@ -54,6 +55,10 @@ Item {
     function setVoiceLang(v) {
         if (Entries.choiceValue("voiceLang", v) !== undefined)
             save("voiceLang", v);
+    }
+    function setDictationEngine(v) {
+        if (Entries.choiceValue("dictationEngine", v) !== undefined)
+            save("dictationEngine", v);
     }
     // The chat's /lang writes the Reply language too, and /voice the Voice
     function setChatLang(v) {

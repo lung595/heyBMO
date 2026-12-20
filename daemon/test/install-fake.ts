@@ -112,7 +112,8 @@ export async function fake(o: { found?: string[]; hw?: Hardware; data?: string }
     if (argv[0] === 'cmake' && argv[1] === '--build') {
       ro.line?.('[ 42%] Building CXX object');
       if (f.build.code) return { code: f.build.code, out: 'ggml-vulkan.cpp: error: vulkan/vulkan.hpp: No such file' };
-      await touch(join(argv[2], 'bin', 'whisper-cli'));
+      const target = argv[argv.indexOf('--target') + 1] ?? 'whisper-cli';
+      await touch(join(argv[2], 'bin', target));
     }
     if (argv[0].endsWith('/hf')) await mkdir(join(data, 'expressive', 'hf'), { recursive: true });
     if (argv[1]?.endsWith('speech-worker.py'))

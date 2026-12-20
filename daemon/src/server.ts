@@ -34,7 +34,7 @@ import { isProvider } from './providers/registry.ts';
 import { direct, movePending, SANDS } from './quick.ts';
 import { AUTO_FREE_MB, EXPRESSIVE, EXPRESSIVE_WORKER, expressiveEnv, machine, Speaker, voiceReady } from './speech.ts';
 import { TempoCache } from './tempo-cache.ts';
-import { dictationReady } from './voice.ts';
+import { dictationEngine, dictationReady } from './voice.ts';
 
 const isWidget = (name: unknown): name is Widget => WIDGETS.includes(name as Widget);
 
@@ -317,9 +317,10 @@ export async function serve(): Promise<void> {
         // the user starts talking: BMO stops, and his voice loads for the reply
         if (m.on === true) {
           conversation.hush();
-          // Space held with no whisper.cpp: dictation is offered instead
-          if (!dictationReady()) {
-            offer('dictation');
+          // Space held with the chosen engine missing: installing it is offered instead
+          const engine = dictationEngine(m.engine);
+          if (!dictationReady(engine)) {
+            offer(engine === 'cohere' ? 'cohere' : 'dictation');
             break;
           }
           conversation.warmVoice();

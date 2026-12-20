@@ -14,8 +14,9 @@ Scope {
     property string chatLang: "fr"
     property string defaultProvider: ""
     property string defaultModel: ""
-    // Settings › Dictation language, sent with each recording
+    // Settings › Dictation language and engine (whisper or cohere), sent with each recording
     property string lang: "fr"
+    property string dictationEngine: "whisper"
     // the chat's Motion: Spider-Verse lets a greeting get the hey face
     property bool comic: false
     // Settings › Voice (off, dictation, always), passed on to the daemon; Piper is installed; he speaks now
@@ -223,7 +224,8 @@ Scope {
         write(on ? {
             "type": "listen",
             "on": true,
-            "lang": lang
+            "lang": lang,
+            "engine": dictationEngine
         } : {
             "type": "listen",
             "on": false
