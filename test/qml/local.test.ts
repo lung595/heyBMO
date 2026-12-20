@@ -49,6 +49,20 @@ test("the catalogue's filters and sizes", () => {
   );
 });
 
+test('the search finds a model by its name, accents and case aside, every word typed', () => {
+  const names = (q: string, on: string[] = []) =>
+    Local.filter(LAPTOP.picks, on, 'all', q).map((p: { name: string }) => p.name);
+  assert.deepEqual(names('QWEN 3.5'), ['Qwen 3.5 9B', 'Qwen 3.5 4B', 'Qwen 3.5 2B']);
+  assert.deepEqual(names('gémma e4'), ['Gemma 4 E4B']);
+  assert.deepEqual(names('  '), names(''));
+  assert.deepEqual(names('llama'), []);
+  // the filters still hold: Gemma 4 12B does not fit the laptop
+  assert.deepEqual(names('gemma 12', ['fits']), []);
+  assert.equal(Local.noMatch('llama', [], 'all'), 'No model matches "llama".');
+  assert.equal(Local.noMatch('gemma 12 ', ['fits'], 'all'), 'No model matches "gemma 12" with these filters.');
+  assert.equal(Local.noMatch('', ['fits'], 's'), 'No model matches these filters.');
+});
+
 test('a model against the disk and the brain, the download line, the memory note', () => {
   const [gemma, qwen] = DESKTOP.picks;
   assert.equal(Local.stateOf(gemma, DESKTOP, gemma.id), 'use');

@@ -8,6 +8,9 @@ FocusScope {
     id: bar
 
     property alias text: input.text
+    // what the empty field says (and its name for a screen reader); hint: the "/" key, only where "/" leads here
+    property string placeholder: "Search settings"
+    property bool hint: true
     // Enter: open the first result; Escape: clear, then leave
     signal entered
     signal escaped
@@ -23,7 +26,7 @@ FocusScope {
 
     implicitHeight: 48
     Accessible.role: Accessible.EditableText
-    Accessible.name: "Search settings"
+    Accessible.name: placeholder
 
     Rectangle {
         anchors.fill: parent
@@ -66,13 +69,13 @@ FocusScope {
         x: input.x
         anchors.verticalCenter: parent.verticalCenter
         visible: input.text === ""
-        text: "Search settings"
+        text: bar.placeholder
         role: M3E.type.bodyLarge
         color: M3E.color.onSurfaceVariant
     }
     // the key that brings you here
     Rectangle {
-        visible: input.text === "" && !input.activeFocus
+        visible: bar.hint && input.text === "" && !input.activeFocus
         anchors.right: parent.right
         anchors.rightMargin: 20
         anchors.verticalCenter: parent.verticalCenter

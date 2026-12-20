@@ -602,6 +602,21 @@ Item {
             sizes.picked("all");
             root.find(card, i => i.label === "Fits this PC").toggled();
             compare(count(), "6 models");
+            // the search by name: typed, folded, every word found; a line when none is; Escape clears it
+            const find = root.find(card, i => i.placeholder === "Search models");
+            compare(find.height, M3E.size.buttonS);
+            find.take(false);
+            for (const k of "QWEN 3.5")
+                keyClick(k);
+            compare(count(), "3 models");
+            full("search");
+            for (const k of " zz")
+                keyClick(k);
+            compare(count(), "0 models");
+            verify(root.text(card, 'No model matches "QWEN 3.5 zz".'));
+            keyClick(Qt.Key_Escape);
+            compare(find.text, "");
+            compare(count(), "6 models");
             const qwen = root.find(card, i => i.modelData?.name === "Qwen 3.5 9B" && i.has !== undefined);
             root.find(qwen, i => i.icon === "download" && i.clicked !== undefined).clicked();
             compare(JSON.stringify(last()), JSON.stringify({

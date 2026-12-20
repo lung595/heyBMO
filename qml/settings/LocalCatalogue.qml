@@ -21,7 +21,7 @@ Card {
     readonly property var best: (st?.picks ?? []).find(p => p.best) ?? null
     property var on: ["fits"]
     property string bucket: "all"
-    readonly property var shown: Local.filter(st?.picks ?? [], on, bucket)
+    readonly property var shown: Local.filter(st?.picks ?? [], on, bucket, find.text)
     readonly property var job: st?.job && st.job.kind !== "install" ? st.job : null
     // the download's last sample, to give its speed
     property var last: null
@@ -202,6 +202,21 @@ Card {
             color: M3E.color.onSurfaceVariant
         }
     }
+    // centred, as tall as the size choice below: the page's 48 px bar would outweigh the list's own controls
+    SearchBar {
+        id: find
+        anchors.horizontalCenter: parent.horizontalCenter
+        width: Math.min(parent.width, 406)
+        height: M3E.size.buttonS
+        placeholder: "Search models"
+        hint: false
+        onEscaped: {
+            if (text)
+                text = "";
+            else
+                cat.forceActiveFocus();
+        }
+    }
     Flow {
         width: parent.width
         spacing: 8
@@ -343,7 +358,7 @@ Card {
     M3Text {
         width: parent.width
         visible: cat.shown.length === 0
-        text: "No model matches these filters."
+        text: Local.noMatch(find.text, cat.on, cat.bucket)
         role: M3E.type.bodyMedium
         color: M3E.color.onSurfaceVariant
     }
