@@ -140,9 +140,12 @@ async function open(rand: () => number, reply: string, quick = false) {
   return { conv, evs, asked };
 }
 
+// a message from a chat that shows BMO (the open Island, his window): the gag may play there
+const seen = (c: { conv: Conversation }, text: string) => c.conv.say(text, [], undefined, false, false, '', true);
+
 test('rizz: a won roll asks the model; its mark puts his line in front of the reply, kept in the history', async () => {
   const c = await open(dice(0.1, 0.6), '<say>On it! Updates coming.</say><rizz/>Je lance la mise à jour.');
-  await c.conv.say('regarde si y a du nouveau pour fedora');
+  await seen(c, 'regarde si y a du nouveau pour fedora');
   assert.ok(c.asked[0].includes(rizzNote(false)));
   const rizz = c.evs.filter((e) => e.type === 'rizz');
   assert.deepEqual(rizz, [{ type: 'rizz', line: "T'es en manque hein !", said: RIZZ_LINES.en }]);
@@ -157,7 +160,7 @@ test("rizz: a flirt may get the model's own line, played once it is whole, said 
     dice(0.1, 0.1),
     "<rizz own/>\n<say>Somebody's smitten, huh? Thanks, friend!</say>T'es accro à BMO ou quoi ?\nMerci, c'est gentil.",
   );
-  await c.conv.say('waouh t ki toi le bg');
+  await seen(c, 'waouh t ki toi le bg');
   assert.ok(c.asked[0].includes(rizzNote(true)));
   const rizz = c.evs.filter((e) => e.type === 'rizz');
   assert.deepEqual(rizz, [{ type: 'rizz', line: "T'es accro à BMO ou quoi ?", said: "Somebody's smitten, huh?" }]);
@@ -166,30 +169,49 @@ test("rizz: a flirt may get the model's own line, played once it is whole, said 
 
 test('rizz: on the own roll, an update marked <rizz/> still gets his line', async () => {
   const c = await open(dice(0.1, 0.1), '<rizz/><say>On it!</say>Je regarde.');
-  await c.conv.say('des patchs à poser ?');
+  await seen(c, 'des patchs à poser ?');
   assert.ok(c.asked[0].endsWith(rizzNote(true)));
   assert.equal((c.evs.at(-1) as { text: string }).text, "T'es en manque hein !\n\nJe regarde.");
 });
 
 test('rizz: a won roll the model finds no reason for, or a lost one: no gag, the reply untouched', async () => {
   const won = await open(dice(0.1, 0.6), '<say>Hi!</say>Salut !');
-  await won.conv.say('salut');
+  await seen(won, 'salut');
   assert.ok(won.asked[0].includes(rizzNote(false)));
   assert.equal(won.evs.filter((e) => e.type === 'rizz').length, 0);
   assert.equal((won.evs.at(-1) as { text: string }).text, 'Salut !');
   const lost = await open(() => 0.5, '<say>Thanks!</say>Merci !');
-  await lost.conv.say("t'es trop beau");
+  await seen(lost, "t'es trop beau");
   assert.ok(!lost.asked[0].includes('rizz'));
   assert.equal(lost.evs.filter((e) => e.type === 'rizz').length, 0);
 });
 
 test('rizz: an update run by a quick command, on a won roll: his line, with no model', async () => {
   const c = await open(dice(0.1, 0.1), '', true);
-  await c.conv.say('mets a jour pc');
+  await seen(c, 'mets a jour pc');
   assert.equal(c.asked.length, 0);
   assert.deepEqual(
     c.evs.filter((e) => e.type === 'rizz'),
     [{ type: 'rizz', line: "T'es en manque hein !", said: RIZZ_LINES.en }],
   );
   assert.match((c.evs.at(-1) as { text: string }).text, /^T'es en manque hein !\n\nRien à mettre à jour/);
+});
+
+test('rizz: never with no chat in view (a voice key, heybmo): no note, no line, the dice not even rolled', async () => {
+  let rolls = 0;
+  const won = () => {
+    rolls++;
+    return 0.1;
+  };
+  const model = await open(won, '<rizz/><say>On it!</say>Je lance la mise à jour.');
+  // Talk to BMO's words: dictated, no look, not seen
+  await model.conv.say('fais les mises à jour', [], undefined, true);
+  assert.ok(!model.asked[0].includes('rizz'));
+  assert.equal(model.evs.filter((e) => e.type === 'rizz').length, 0);
+  assert.equal((model.evs.at(-1) as { text: string }).text, 'Je lance la mise à jour.');
+  assert.equal(rolls, 0);
+  const quick = await open(dice(0.1, 0.1), '', true);
+  await quick.conv.say('mets a jour pc', [], undefined, true);
+  assert.equal(quick.evs.filter((e) => e.type === 'rizz').length, 0);
+  assert.match((quick.evs.at(-1) as { text: string }).text, /^Rien à mettre à jour/);
 });

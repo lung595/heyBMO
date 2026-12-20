@@ -115,6 +115,7 @@ export async function serve(): Promise<void> {
   // a voice key's words: a dictated message to BMO (Voice › Dictation says the reply), or pasted where the cursor is
   const dictation = new Dictation(broadcast, dictionary, async (to, text) => {
     if (to === 'cursor') return pasteText(text);
+    // no chat in view: the rizz gag stays out (seen false)
     conversation.say(text, [], undefined, true);
     return '';
   });
@@ -251,7 +252,16 @@ export async function serve(): Promise<void> {
           // a reply Settings › Voice would say aloud, and no voice to say it: his voice is offered
           if (conversation.wouldSpeak(m.dictated === true) && !voiceReady()) offer('voice');
           const cwd = typeof m.cwd === 'string' && m.cwd.startsWith('/') ? m.cwd : '';
-          conversation.say(m.text, m.images, m.look, m.dictated === true, m.big === true, cwd);
+          // BMO is in view: the open chat that sent it (its warm said so), or the `bmo` terminal
+          conversation.say(
+            m.text,
+            m.images,
+            m.look,
+            m.dictated === true,
+            m.big === true,
+            cwd,
+            chats.has(from) || !!cwd,
+          );
         }
         break;
       case 'speak':

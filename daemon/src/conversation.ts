@@ -255,11 +255,21 @@ export class Conversation {
   // the message came from the mic
   // big: the model the user picked answers, whatever the speed settings (the reply's "ask the big model")
   // cwd: the folder of the `bmo` terminal it was written in
-  say(text: string, images: unknown = [], look?: unknown, dictated = false, big = false, cwd = ''): Promise<void> {
+  // seen: a chat that shows BMO sent it (the open Island, his window, the `bmo` terminal): only then may the rizz
+  // gag play; a voice key, `heybmo "…"` or a test leave it out
+  say(
+    text: string,
+    images: unknown = [],
+    look?: unknown,
+    dictated = false,
+    big = false,
+    cwd = '',
+    seen = false,
+  ): Promise<void> {
     // a new message: he stops talking at once
     this.hush();
     this.queue = this.queue
-      .then(() => this.turn(text, images, look, dictated, big, cwd))
+      .then(() => this.turn(text, images, look, dictated, big, cwd, seen))
       .catch((e) => {
         this.busy = false;
         console.error(`bmo: turn failed: ${logged(e)}`);
@@ -529,6 +539,7 @@ export class Conversation {
     dictated: boolean,
     big: boolean,
     cwd: string,
+    seen: boolean,
   ): Promise<void> {
     const text = raw.trim();
     const read = await readImages(images);
@@ -584,8 +595,9 @@ export class Conversation {
     this.utterance = '';
     this.sentAt = Date.now();
     this.firstDelta = 0;
-    // the rizz gag's roll (rizz.ts): won, the model says whether the message is one for it, or an update runs
-    this.rizz = hey?.face ? null : rizzRoll(this.rand);
+    // the rizz gag's roll (rizz.ts): won, the model says whether the message is one for it, or an update runs. Only
+    // with BMO in view: a voice key's message has no chat to play it in, and its answer would start with the line
+    this.rizz = hey?.face || !seen ? null : rizzRoll(this.rand);
     this.rizzLang = rizzLang(text, this.chatLang);
     this.mark = new RizzMark();
     this.lead = '';

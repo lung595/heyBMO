@@ -250,7 +250,8 @@ model picked by default is Claude Sonnet 5.5, with plain requests going to Haiku
    `{"type":"say","text":…,"look":…}` on the socket.
 2. The daemon's `server.ts` routes it to `Conversation.say()`: the message joins the timeline (saved half a
    second later), every client gets `user`, and the hey gag may answer at once in Spider-Verse. One time in five
-   the rizz gag's dice win (`rizz.ts`, rolled before the turn): a note after the message asks the model whether it
+   the rizz gag's dice win (`rizz.ts`, rolled before the turn, and only when BMO is in view: the message came from
+   the open Island, his window or `bmo`, never from a voice key or `heybmo "…"`): a note after the message asks the model whether it
    is about the system's updates, a compliment, a flirt or "rizz", and to start its reply with `<rizz/>` if so
    (`<rizz own/>` for a flirt with a line of its own, half the time); an update run by a quick command needs no
    model. The mark is taken out of the stream; `rizz` plays his face and his line, put in front of the reply
