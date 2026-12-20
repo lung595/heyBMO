@@ -52,6 +52,8 @@ Ideas, not promises, and no dates. The sections come in this order, each one bui
 
 - [x] Talk: hold Space in the open Island (or click the mic); whisper.cpp on the GPU writes it in the field.
 - [x] A voice dictionary: a word list given to whisper, replacements, and learning from your corrections.
+- [x] Voice keys from anywhere (Settings › General › Shortcuts, none by default): Talk to BMO (press, speak, press again: the Island shows him listening, thinking, then the start of his answer) and Dictate anywhere (the words are pasted where the cursor is, Ctrl+Shift+V in a terminal). Each is a live activity of DMS 2.2's Island with its own small face.
+- [ ] Hold to talk on a voice key (niri's binds fire on press only): see the options in the voice keys' notes.
 - [x] `heybmo "..."` from a terminal.
 - [x] `bmo` in a terminal: BMO animated in half blocks while he answers, and a small chat with him.
 - [x] `bmo` rebuilt as a terminal UI like Claude Code's: BMO as a real picture (kitty graphics) or in octants, the conversation in a panel, rich input, / menu, tool and permission cards, status bar; finished exchanges stay in the scrollback.

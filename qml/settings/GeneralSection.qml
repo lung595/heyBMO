@@ -66,15 +66,13 @@ Column {
                 onPicked: v => section.store.save("shortcut", v)
             }
         }
-        SettingRow {
-            settingKey: "dictTargetLink"
-            trailing: M3Button {
-                variant: "outlined"
-                size: "s"
-                label: "Voice"
-                trailingIcon: "arrow_forward"
-                onClicked: section.go("voice", "dictTarget")
-            }
+        ShortcutKeys {
+            link: section.link
+            fn: "listen"
+        }
+        ShortcutKeys {
+            link: section.link
+            fn: "dictate"
         }
     }
     Group {

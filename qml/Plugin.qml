@@ -92,6 +92,16 @@ Item {
             root.chat = null
     }
 
+    // The voice keys: talk to BMO, or dictate where the cursor is, each a live activity in the Island
+    VoiceKeys {
+        id: voiceKeys
+        pluginId: root.pluginId
+        plugin: root
+        lang: settings.voiceLang || "fr"
+        engine: settings.dictationEngine || "whisper"
+        onChatAsked: root.show()
+    }
+
     // Whether his pill shows in the closed Island: he speaks, or did a moment ago
     Voiced {
         id: voice
@@ -556,6 +566,14 @@ Item {
         }
         function show(): string {
             return root.show();
+        }
+        // dms ipc call heybmo listen: a press starts talking to BMO, the next one sends it (Settings › General ›
+        // Shortcuts › Talk to BMO); dictate: the same, pasted where the cursor is (Dictate anywhere)
+        function listen(): string {
+            return voiceKeys.press("bmo");
+        }
+        function dictate(): string {
+            return voiceKeys.press("cursor");
         }
         function hide(): string {
             return root.hide();

@@ -1,4 +1,4 @@
-// heyBMO's shortcut in niri (Settings › General › Shortcuts, bmo_settings, the installer's first run): one bind in
+// heyBMO's shortcuts in niri (Settings › General › Shortcuts, bmo_settings, the installer's first run): his binds in
 // ~/.config/niri/heybmo.kdl, a file BMO owns, which the user's config.kdl includes (include optional=true
 // "heybmo.kdl"). Every bind of the config and its includes is read to name what a new combo would take from niri,
 // and a short list of the apps' own shortcuts to say what it takes from them. A file is written atomically, checked
@@ -11,6 +11,12 @@ import { dirname, join, relative, resolve } from 'node:path';
 import { exec } from './exec.ts';
 
 export const DEFAULT_COMBO = 'Super+Shift+B';
+// BMO's binds, each one `dms ipc call heybmo <fn>`, with its title in niri's hotkey overlay: the toggle, and the two
+// voice keys (none until the user picks them)
+export const FNS = { toggle: 'Toggle', listen: 'Talk to BMO', dictate: 'Dictate anywhere' } as const;
+export type Fn = keyof typeof FNS;
+export const isFn = (v: unknown): v is Fn => typeof v === 'string' && Object.hasOwn(FNS, v);
+type Keys = Record<Fn, string | null>;
 export const FILE_NAME = 'heybmo.kdl';
 export const INCLUDE_LINE = `include optional=true "${FILE_NAME}"`;
 
@@ -19,7 +25,15 @@ export type Run = (args: string[]) => Promise<{ code: number; out: string }>;
 export type Niri = { config: string; run: Run };
 export type Bind = { combo: string; action: string; file: string };
 export type Check = { combo: string; error?: string; clash?: { action: string; file: string }; apps: string[] };
-export type ShortcutState = { combo: string | null; included: boolean; def: string; file: string };
+// combo: the toggle's; listen and dictate: the voice keys'
+export type ShortcutState = {
+  combo: string | null;
+  listen: string | null;
+  dictate: string | null;
+  included: boolean;
+  def: string;
+  file: string;
+};
 
 const runNiri: Run = async (args) => {
   const r = await exec('niri', args, { timeout: 10000, env: { ...process.env, NO_COLOR: '1' } });
@@ -243,13 +257,15 @@ export async function check(combo: string, n: Niri): Promise<Check> {
   };
 }
 
-const textOf = (combo: string | null) =>
+const textOf = (keys: Keys) =>
   [
-    '// heyBMO: the shortcut that opens and closes BMO. Settings › General › Shortcuts writes this file.',
+    "// heyBMO: BMO's shortcuts. Settings › General › Shortcuts writes this file.",
     'binds {',
-    ...(combo
-      ? [`    ${combo} hotkey-overlay-title="heyBMO: Toggle" { spawn "dms" "ipc" "call" "heybmo" "toggle"; }`]
-      : []),
+    ...(Object.keys(FNS) as Fn[]).flatMap((fn) =>
+      keys[fn]
+        ? [`    ${keys[fn]} hotkey-overlay-title="heyBMO: ${FNS[fn]}" { spawn "dms" "ipc" "call" "heybmo" "${fn}"; }`]
+        : [],
+    ),
     '}',
     '',
   ].join('\n');
@@ -300,7 +316,7 @@ async function writeChecked(file: string, content: string, n: Niri, alone?: stri
   return null;
 }
 
-// heybmo.kdl's bind that calls fn (toggle; talk: the old Super+Space bind)
+// heybmo.kdl's bind that calls fn (toggle, listen, dictate; talk: the old Super+Space bind)
 async function mineOf(n: Niri, fn: string): Promise<Node | undefined> {
   const src = await readFile(fileOf(n), 'utf8').catch(() => '');
   return parseKdl(src)
@@ -309,19 +325,37 @@ async function mineOf(n: Niri, fn: string): Promise<Node | undefined> {
     .find((b) => b.children.some((a) => a.args.includes('heybmo') && a.args.includes(fn)));
 }
 
-export async function state(n: Niri): Promise<ShortcutState> {
-  const file = fileOf(n);
-  const toggle = await mineOf(n, 'toggle');
-  const { includes } = await binds(n);
-  return { combo: toggle?.name ?? null, included: includes.includes(resolve(file)), def: DEFAULT_COMBO, file };
+async function keysOf(n: Niri): Promise<Keys> {
+  const [toggle, listen, dictate] = await Promise.all((Object.keys(FNS) as Fn[]).map((fn) => mineOf(n, fn)));
+  return { toggle: toggle?.name ?? null, listen: listen?.name ?? null, dictate: dictate?.name ?? null };
 }
 
-// a new combo for BMO: refused when it is not one or niri already has it
-export async function setCombo(combo: string, n: Niri): Promise<string | null> {
-  const c = await check(combo, n);
-  if (c.error) return c.error;
-  if (c.clash) return `niri already has ${combo}: ${c.clash.action} (${c.clash.file}).`;
-  return writeChecked(fileOf(n), textOf(combo), n, fileOf(n));
+export async function state(n: Niri): Promise<ShortcutState> {
+  const file = fileOf(n);
+  const keys = await keysOf(n);
+  const { includes } = await binds(n);
+  return {
+    combo: keys.toggle,
+    listen: keys.listen,
+    dictate: keys.dictate,
+    included: includes.includes(resolve(file)),
+    def: DEFAULT_COMBO,
+    file,
+  };
+}
+
+// a new combo for one of BMO's binds: refused when it is not one, niri already has it, or another of his binds does;
+// "" takes a voice key away (the toggle always has one)
+export async function setCombo(combo: string, n: Niri, fn: Fn = 'toggle'): Promise<string | null> {
+  const keys = await keysOf(n);
+  if (combo || fn === 'toggle') {
+    const c = await check(combo, n);
+    if (c.error) return c.error;
+    if (c.clash) return `niri already has ${combo}: ${c.clash.action} (${c.clash.file}).`;
+    const twin = (Object.keys(FNS) as Fn[]).find((f) => f !== fn && keys[f] && keyOf(keys[f]) === keyOf(combo));
+    if (twin) return `BMO already has ${combo}: ${FNS[twin]}.`;
+  }
+  return writeChecked(fileOf(n), textOf({ ...keys, [fn]: combo || null }), n, fileOf(n));
 }
 
 // heyBMO 0.5 and 0.6 also bound the launcher's key for a push-to-talk, gone since: heybmo.kdl is written again without that bind,
@@ -329,7 +363,7 @@ export async function setCombo(combo: string, n: Niri): Promise<string | null> {
 // in config.kdl stays where it is: it is harmless
 export async function dropTalk(n: Niri): Promise<string | null> {
   if (!(await mineOf(n, 'talk'))) return null;
-  return writeChecked(fileOf(n), textOf((await state(n)).combo), n, fileOf(n));
+  return writeChecked(fileOf(n), textOf(await keysOf(n)), n, fileOf(n));
 }
 
 // the include line at the end of config.kdl, once the user said yes to it

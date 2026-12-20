@@ -334,12 +334,6 @@ Item {
         }
 
         function test_7_links_and_clear_history() {
-            // General's link to the dictation target opens Voice there and lights the row
-            mouseClick(root.find(root.row(dms, "dictTargetLink"), i => i.label === "Voice"));
-            compare(dms.section, "voice");
-            const target = root.row(dms, "dictTarget");
-            tryVerify(() => root.find(target, i => i.color !== undefined && i.opacity > 0.5 && i.color.toString() === "#495731") !== null, 1000, "the row lights");
-            shot("dms-voice");
             // Clear history asks first, in DMS's dialog
             dms.open("general");
             wait(80);

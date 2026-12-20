@@ -414,6 +414,8 @@ Scope {
             selected = r.selected;
             noteSelected();
             busy = ev.busy;
+        } else if ((ev.type === "listen" || ev.type === "heard") && ev.to) {
+            // a voice key's (VoiceKeys.qml): not the field's
         } else if (ev.type === "listen") {
             listening = ev.on;
             listenAsked = false;

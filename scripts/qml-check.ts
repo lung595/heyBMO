@@ -47,7 +47,12 @@ function dmsRoot(): string | null {
     const live = roots.find((r) => existsSync(join(r, 'shell.qml')));
     if (live) return live;
   }
-  for (const p of ['/usr/share/quickshell/dms', join(process.env.HOME ?? '', '.config/quickshell/dms')])
+  // the UI dms 2.2 runs from (its embedded one, unpacked), before an older packaged tree
+  for (const p of [
+    join(process.env.HOME ?? '', '.local/share/dms-trial-ui'),
+    '/usr/share/quickshell/dms',
+    join(process.env.HOME ?? '', '.config/quickshell/dms'),
+  ])
     if (existsSync(join(p, 'shell.qml'))) return p;
   return null;
 }

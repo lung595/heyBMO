@@ -8,13 +8,13 @@ import { createServer, type Socket } from 'node:net';
 import { join } from 'node:path';
 import { exportChat } from '../../shared/export.ts';
 import { type ServerEvent, WIDGETS, type Widget } from '../../shared/protocol.ts';
-import { addInclude, check, niri, setCombo, setDefault, state as shortcutState } from '../../shared/shortcut.ts';
+import { addInclude, check, isFn, niri, setCombo, setDefault, state as shortcutState } from '../../shared/shortcut.ts';
 import { seedSkills } from '../../shared/skills.ts';
 import { actEvent } from './act.ts';
 import { Approvals } from './approvals.ts';
 import { Beat } from './beat.ts';
 import { tryConnect } from './client.ts';
-import { copyText } from './clipboard.ts';
+import { copyText, pasteText } from './clipboard.ts';
 import { BRAIN_DIR, CACHE_DIR, DATA_DIR, IDLE_MS, SOCKET_PATH, sleepMs, TEMPO_FILE } from './config.ts';
 import { Conversation } from './conversation.ts';
 import { Dictation } from './dictation.ts';
@@ -112,7 +112,12 @@ export async function serve(): Promise<void> {
   };
   const approvals = new Approvals(broadcast);
   const dictionary = new Dictionary(broadcast);
-  const dictation = new Dictation(broadcast, dictionary);
+  // a voice key's words: a dictated message to BMO (Voice › Dictation says the reply), or pasted where the cursor is
+  const dictation = new Dictation(broadcast, dictionary, async (to, text) => {
+    if (to === 'cursor') return pasteText(text);
+    conversation.say(text, [], undefined, true);
+    return '';
+  });
   const saved = await loadHistory();
   const brains = await Brains.open(Conversation.savedBrains(saved));
   const speaker = new Speaker(broadcast);
@@ -178,7 +183,9 @@ export async function serve(): Promise<void> {
     const combo = String(m.combo ?? '');
     if (m.action === 'check')
       return writeLine(from, { type: 'shortcut', ...(await shortcutState(n)), check: await check(combo, n) });
-    const error = m.action === 'set' ? await setCombo(combo, n) : m.action === 'include' ? await addInclude(n) : null;
+    const fn = isFn(m.fn) ? m.fn : 'toggle';
+    const error =
+      m.action === 'set' ? await setCombo(combo, n, fn) : m.action === 'include' ? await addInclude(n) : null;
     const ev: ServerEvent = { type: 'shortcut', ...(await shortcutState(n)), ...(error && { error }) };
     if (m.action === 'get' || error) writeLine(from, ev);
     else broadcast(ev);
@@ -321,6 +328,14 @@ export async function serve(): Promise<void> {
           const engine = dictationEngine(m.engine);
           if (!dictationReady(engine)) {
             offer(engine === 'cohere' ? 'cohere' : 'dictation');
+            // a voice key has no chat to show the offer: it says why in the Island
+            if (m.to)
+              writeLine(from, {
+                type: 'heard',
+                text: '',
+                to: m.to === 'cursor' ? 'cursor' : 'bmo',
+                error: 'Dictation is not installed: open BMO to install it.',
+              });
             break;
           }
           conversation.warmVoice();
@@ -440,7 +455,7 @@ export async function serve(): Promise<void> {
       dictation.drop(c);
       if (chats.delete(c)) brains.local.open(chats.size > 0);
       // no chat left (one closed with its click-to-talk on): the mic stops recording the room
-      if (!chats.size) dictation.cancel();
+      if (!chats.size) dictation.cancel(true);
     };
     c.on('close', gone).on('error', gone);
     readLines(c, (m) => {
