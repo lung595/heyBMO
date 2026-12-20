@@ -1,8 +1,8 @@
 import QtQuick
 import "../common"
 
-// Settings › General: the reply language, the shortcuts, the history and BMO's memory. clearAsked: the page asks
-// first, then clears (Clearing.qml); go: a link to another section's row.
+// Settings › General: the reply language, the shortcuts, his window, the history and BMO's memory. clearAsked: the
+// page asks first, then clears (Clearing.qml); go: a link to another section's row.
 Column {
     id: section
 
@@ -73,6 +73,16 @@ Column {
         ShortcutKeys {
             link: section.link
             fn: "dictate"
+        }
+    }
+    Group {
+        title: "Window"
+        SettingRow {
+            settingKey: "windowFloat"
+            trailing: M3Switch {
+                checked: section.store.windowFloat
+                onToggled: on => section.store.save("windowFloat", on)
+            }
         }
     }
     Group {

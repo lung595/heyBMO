@@ -13,6 +13,7 @@ Item {
 
     property string motion: load("motion")
     property string shortcut: load("shortcut")
+    property bool windowFloat: load("windowFloat")
     property bool danceMusic: load("danceMusic")
     property bool winterOutfit: load("winterOutfit")
     property string thinkDance: load("thinkDance")

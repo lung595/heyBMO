@@ -197,6 +197,14 @@ Item {
             compare(service.data.winterOutfit, false);
             compare(settings.winterOutfit, false);
             service.savePluginData("heybmo", "winterOutfit", true);
+            // his window, floating by default; off, niri tiles it (Plugin.qml)
+            wide.open("general");
+            const win = root.find(root.row(wide, "windowFloat"), i => i.checked !== undefined && i.toggled !== undefined);
+            verify(win.checked);
+            win.toggled(false);
+            compare(service.data.windowFloat, false);
+            compare(settings.windowFloat, false);
+            service.savePluginData("heybmo", "windowFloat", true);
             // the hearing engine, a two-choice M3E picker
             wide.open("voice");
             const engine = root.row(wide, "dictationEngine");
