@@ -76,6 +76,13 @@ export async function defaultPlayer(): Promise<string> {
   return r.code ? '' : r.out.trim().replace(/\.desktop$/, '');
 }
 
+// A player's MPRIS DesktopEntry and an app id are the same app: equal, or one a part of the other's (Spotify's
+// Flatpak is com.spotify.Client and says "spotify"), whatever the case
+export const sameApp = (desktop: string, app: string): boolean => {
+  const [d, a] = [desktop.toLowerCase(), app.toLowerCase()];
+  return !!d && !!a && (d === a || a.split('.').includes(d) || d.split('.').includes(a));
+};
+
 // The player meant: one named (its name, bus or app id), else the one playing, the default app's, one paused, the
 // first; null when none fits
 export function pick(all: Player[], def: string, want = ''): Player | null {
@@ -86,20 +93,22 @@ export function pick(all: Player[], def: string, want = ''): Player | null {
     );
   return (
     all.find((p) => p.status === 'Playing') ??
-    all.find((p) => def && p.desktop === def) ??
+    all.find((p) => sameApp(p.desktop, def)) ??
     all.find((p) => p.status === 'Paused') ??
     all[0] ??
     null
   );
 }
 
-// The default player started (its app opened) and found on the bus, or an error
+// The default player started (its app opened) and found on the bus (its app, or any player that was not there), or
+// an error
 export async function startDefault(def: string, wait = 15000): Promise<Player | string> {
   if (!def) return 'No player is running, and no default music player is set (xdg-mime for audio/mpeg).';
+  const before = new Set((await players()).map((p) => p.bus));
   if ((await launch('gtk-launch', def)).code) return `No player is running, and ${def} could not be opened.`;
   for (const t0 = Date.now(); Date.now() - t0 < wait; ) {
     await new Promise((res) => setTimeout(res, 500));
-    const p = (await players()).find((x) => x.desktop === def);
+    const p = (await players()).find((x) => sameApp(x.desktop, def) || !before.has(x.bus));
     if (p) return p;
   }
   return `${def} was opened but shows no player on the bus (no MPRIS).`;

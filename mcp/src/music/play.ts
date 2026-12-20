@@ -10,7 +10,7 @@ import { refusal, run, text } from '../run.ts';
 import { launch } from '../tools/apps.ts';
 import { feishinRemote, openFeishin, playFeishin, type Remote, type Session, searchFeishin } from './feishin.ts';
 import { type Item, type Kind, localLibrary, musicDir, rank } from './find.ts';
-import { defaultPlayer, LIBRARIES, players } from './mpris.ts';
+import { defaultPlayer, LIBRARIES, players, sameApp } from './mpris.ts';
 
 export const SOURCES = ['player', 'feishin', 'local', 'youtube', 'spotify'] as const;
 const FEISHIN = 'org.jeffvli.feishin';
@@ -188,12 +188,13 @@ async function withFeishin(r: NonNullable<ReturnType<typeof feishinRemote>>, ite
 }
 
 // The default player's own search (mpris.ts LIBRARIES); a player with none is said to have none, plainly
-async function fromPlayer(a: Ask, notes: string[], def: string): Promise<Found | null> {
-  // none set, or Feishin, which has its own source
-  if (!def || def === FEISHIN) return null;
+async function fromPlayer(a: Ask, notes: string[], def: string, asked = false): Promise<Found | null> {
+  // asked by name (source player): Feishin's own source when it is the default, else why none
+  if (def === FEISHIN) return asked ? fromFeishin(a, notes) : null;
+  if (!def) return asked ? miss(notes, 'No default music player is set (xdg-mime for audio/mpeg).') : null;
   const lib = LIBRARIES[def];
   if (!lib) {
-    const name = (await players()).find((p) => p.desktop === def)?.name || def;
+    const name = (await players()).find((p) => sameApp(p.desktop, def))?.name || def;
     return miss(
       notes,
       `${name}, the default player, has no search by name BMO can use: media_control plays, pauses and skips what it has.`,
@@ -312,7 +313,7 @@ export async function playMusic(a: Ask): Promise<Answer> {
   else if (source)
     f =
       source === 'player'
-        ? await fromPlayer(a, notes, await defaultPlayer())
+        ? await fromPlayer(a, notes, await defaultPlayer(), true)
         : source === 'feishin'
           ? await fromFeishin(a, notes)
           : fromLocal(a, notes);

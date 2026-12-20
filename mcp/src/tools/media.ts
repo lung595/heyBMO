@@ -3,7 +3,17 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { change } from '../island.ts';
 import { KINDS } from '../music/find.ts';
-import { ACTIONS, control, defaultPlayer, nowLine, pick, players, setVolume, startDefault } from '../music/mpris.ts';
+import {
+  ACTIONS,
+  control,
+  defaultPlayer,
+  nowLine,
+  pick,
+  players,
+  sameApp,
+  setVolume,
+  startDefault,
+} from '../music/mpris.ts';
 import { playMusic, SOURCES } from '../music/play.ts';
 import { ok, run, text } from '../run.ts';
 
@@ -25,7 +35,7 @@ export function registerMedia(s: McpServer): void {
       if (action === 'list')
         return text(
           all.length
-            ? all.map((p) => (p.desktop === def ? '* ' : '  ') + nowLine(p)).join('\n')
+            ? all.map((p) => (sameApp(p.desktop, def) ? '* ' : '  ') + nowLine(p)).join('\n')
             : `No ${none.slice(3)}.`,
         );
       let p = pick(all, def, player);

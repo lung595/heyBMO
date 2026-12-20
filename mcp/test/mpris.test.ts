@@ -10,6 +10,7 @@ import { createInterface } from 'node:readline';
 import { after, before, test } from 'node:test';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
+import { sameApp } from '../src/music/mpris.ts';
 
 const here = import.meta.dirname;
 const textOf = (r: any) => r.content.map((c: any) => c.text).join('');
@@ -161,6 +162,26 @@ test('play_music: a default player with no search says so plainly, never that Fe
     assert.equal(r.isError, true);
     assert.match(textOf(r), /^Fake Player, the default player, has no search by name BMO can use/);
     assert.doesNotMatch(textOf(r), /Feishin/);
+  } finally {
+    await c.close();
+  }
+});
+
+test("a player's DesktopEntry and the default app's id: the same app whatever the case or the Flatpak prefix", () => {
+  assert.ok(sameApp('io.github.conava.DuxMusic', 'io.github.conava.DuxMusic'));
+  assert.ok(sameApp('spotify', 'com.spotify.Client'));
+  assert.ok(sameApp('VLC', 'vlc'));
+  assert.ok(sameApp('org.gnome.Rhythmbox3', 'org.gnome.rhythmbox3'));
+  assert.ok(!sameApp('', 'vlc'));
+  assert.ok(!sameApp('mpv', 'vlc'));
+});
+
+test('play_music source player: no default player set is said, never an empty error', { skip: !can }, async () => {
+  const c = await desk('');
+  try {
+    const r = await c.callTool({ name: 'play_music', arguments: { kind: 'album', name: 'x', source: 'player' } });
+    assert.equal(r.isError, true);
+    assert.equal(textOf(r), 'No default music player is set (xdg-mime for audio/mpeg).');
   } finally {
     await c.close();
   }
