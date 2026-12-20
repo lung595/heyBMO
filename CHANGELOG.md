@@ -5,6 +5,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## Unreleased
 
+## 0.10.0 - 2026-12-20
+
 ### Added
 
 - **Music through your own player**: BMO plays, pauses, skips, says what plays and sets the volume of any player that speaks MPRIS: the one playing, else your default player (the app your audio files open with), which he opens when none runs. "Play QALF" searches your default player's library when it can (Dux Music, through `dmusic ipc`), then Feishin when it is installed, then your music folder. A player that cannot search by name is said so plainly, instead of "Feishin is not installed".
