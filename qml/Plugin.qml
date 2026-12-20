@@ -133,6 +133,7 @@ Item {
         item.expressiveVoice = Qt.binding(() => settings.expressiveVoice);
         item.sleepAfter = Qt.binding(() => settings.sleepAfter);
         item.lang = Qt.binding(() => settings.voiceLang);
+        item.dictationEngine = Qt.binding(() => settings.dictationEngine);
         item.chatLang = Qt.binding(() => settings.chatLang);
         item.defaultProvider = Qt.binding(() => settings.provider);
         item.defaultModel = Qt.binding(() => settings.model);

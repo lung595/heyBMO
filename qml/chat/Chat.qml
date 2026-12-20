@@ -30,6 +30,8 @@ FocusScope {
     signal chatLangRequested(string lang)
     signal voiceRequested(string voice)
     property alias lang: daemon.lang
+    // Settings › Hearing engine, passed on to the daemon
+    property alias dictationEngine: daemon.dictationEngine
     // Settings › Reply language, passed on to the daemon
     property alias chatLang: daemon.chatLang
     // Settings › Model: the provider and model a new daemon starts with; picking one in the menu writes it

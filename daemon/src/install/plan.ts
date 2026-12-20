@@ -56,7 +56,7 @@ export function plan(ids: string[], v: View, force = false): InstallPlan {
   const argv = sys.length && v.manager ? installArgv(v.manager, packagesOf(sys, v.manager, v)) : [];
   const sum = (k: 'dl' | 'disk' | 'secs') => all.reduce((n, id) => n + v.item(id)[k], 0);
   const dl = sum('dl');
-  const build = all.includes('whisper') && (v.item('whisper').needs ?? []).includes('build');
+  const build = ['whisper', 'transcribe'].some((id) => all.includes(id) && (v.item(id).needs ?? []).includes('build'));
   const low = v.power.onBattery && v.power.battery !== null && v.power.battery < LOW_BATTERY;
   const heavy = (v.power.onBattery || v.metered) && (dl > BATTERY_MB || build);
   return {
@@ -83,6 +83,7 @@ export function plan(ids: string[], v: View, force = false): InstallPlan {
 const THINGS: { id: string; name: string; ids?: string[]; cap?: string; big?: boolean }[] = [
   { id: 'piper', name: 'Light voice', ids: ['piper'] },
   { id: 'dictation', name: 'Dictation', ids: ['whisper', 'wmodel'] },
+  { id: 'cohere', name: 'Cohere Nano', ids: ['transcribe', 'cmodel'], big: true },
   { id: 'tools', name: 'PC tools', cap: 'tools' },
   { id: 'music', name: 'Music', cap: 'music' },
   { id: 'engine', name: 'Local AI engine', ids: ['engine'] },

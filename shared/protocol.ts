@@ -13,6 +13,9 @@ export type Look = (typeof LOOKS)[number];
 // Settings › Reply language and Dictation language
 export const LANGS = ['fr', 'en', 'auto'] as const;
 export type Lang = (typeof LANGS)[number];
+// Settings › Voice › Dictation engine: whisper.cpp (default) or Cohere Transcribe 2.0 Nano
+export const DICTATION_ENGINES = ['whisper', 'cohere'] as const;
+export type DictationEngine = (typeof DICTATION_ENGINES)[number];
 // The named moves bmo_act can ask for
 export const MOVES = [
   'spin',
@@ -552,8 +555,8 @@ export type ClientMessage =
     }
   // bmo-pc: a command a tool needed is not on this PC (the chat may offer its package)
   | { type: 'missing'; program: string }
-  // Space held in the chat: start (lang: the Dictation language), stop and transcribe, or cancel
-  | { type: 'listen'; on: true; lang?: Lang }
+  // Space held in the chat: start (lang: the Dictation language, engine: the Dictation engine), stop and transcribe, or cancel
+  | { type: 'listen'; on: true; lang?: Lang; engine?: DictationEngine }
   | { type: 'listen'; on: false }
   | { type: 'listen'; cancel: true }
   // Settings › Dictionary and the chat's panel: a word whisper should know, a replacement (a new one for the same
@@ -691,12 +694,12 @@ export type ServerEvent =
   // tricks: with move skate only, the ones asked for in order (none: he picks one); times: a named move done
   // that many times in a row (2 to MAX_TIMES; absent: once)
   | { type: 'act'; move: Move | ''; mood: Mood | ''; keys?: Key[]; look?: Look; tricks?: Trick[]; times?: number }
-  // the dictation: recording or not, the level every 40 ms, the mic warning, what whisper heard
+  // the dictation: recording or not, the level every 40 ms, the mic warning, what the hearing engine heard
   | { type: 'listen'; on: boolean }
   | { type: 'level'; rms: number; peak: number }
   | { type: 'warn'; warn: 'low' | 'clip' | null }
   | { type: 'heard'; text: string }
-  // the voice dictionary (on connect and at each change): the words given to whisper, newest first, and the
+  // the voice dictionary (on connect and at each change): the words given to Whisper, newest first, and the
   // replacements applied to what it hears
   | { type: 'dictionary'; words: string[]; rules: DictRule[] }
   // an ask relayed to the chat (and to a chat that connects later) until it is answered

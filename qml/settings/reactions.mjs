@@ -12,6 +12,7 @@ export const IDLE = { title: "BMO is awake", sub: "He shows what you change" };
 const LANG = { fr: "French", en: "English", auto: "your language" };
 const HELLO = { fr: "Salut !", en: "Hi!", auto: "Salut ! Hi!" };
 const ENGINE = { light: "Light voice", expressive: "Expressive voice", auto: "Voice: Auto" };
+const HEARING = { whisper: "Whisper", cohere: "Cohere Nano" };
 const EXPRESSIVE = {
     "hybrid-bmo": "Hybrid, bmo.onnx",
     "hybrid-fish": "Hybrid, Fish voice",
@@ -80,7 +81,14 @@ export function reaction(key, value, ctx) {
                 listen: true,
                 sign: c.listenSign || "both",
                 title: "Hears " + (LANG[value] ?? value),
-                sub: "whisper, on this PC",
+                sub: "on this PC",
+            };
+        case "dictationEngine":
+            return {
+                listen: true,
+                sign: c.listenSign || "both",
+                title: HEARING[value] ?? value,
+                sub: value === "cohere" ? "Hears on the processor" : "Hears on your graphics card",
             };
         case "voiceEngine":
             return {

@@ -142,7 +142,9 @@ function sentence(cap, mine, counted) {
               ? "BMO speaks with his light voice."
               : "BMO has no voice yet.";
     if (cap === "dictation")
-        return ok("whisper") && ok("wmodel") ? "Hold Space and talk: BMO hears you." : "BMO cannot hear you yet.";
+        return (ok("whisper") && ok("wmodel")) || (ok("transcribe") && ok("cmodel"))
+            ? "Hold Space and talk: BMO hears you."
+            : "BMO cannot hear you yet.";
     if (cap === "tools")
         return here === counted.length
             ? "All " + here + " PC tools are here."
@@ -542,6 +544,16 @@ export function offerWords(ev) {
                 cost +
                 ". It runs on this PC, nothing is sent.",
             done: "BMO hears you now! Hold Space and talk.",
+        };
+    if (ev.feature === "cohere")
+        return {
+            icon: "hearing",
+            title: "Cohere Nano is not installed",
+            body:
+                "You picked Cohere Nano to hear you. BMO needs transcribe.cpp and its model: " +
+                cost +
+                ". It runs on this PC, on the processor, nothing is sent.",
+            done: "BMO hears you with Cohere Nano now! Hold Space and talk.",
         };
     if (ev.feature === "voice")
         return {

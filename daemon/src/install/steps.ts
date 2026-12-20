@@ -1,10 +1,10 @@
 // How each of BMO's own items gets into his folder (~/.local/share/heybmo), with no root: uv (his private copy,
 // pinned), the light voice (a Python venv with Piper, checked by saying a line never played), whisper.cpp (built
 // here, for the GPU with Vulkan or for the processor; or the official build when one exists for this PC), the
-// hearing model and the silence detector, and the expressive voice (its venv, Chatterbox's weights, the
-// interjection takes heyBMO ships). Every download is pinned to its sha256 (catalog.ts). The engine of the local AI
-// is local/engine.ts's (installer.ts calls it). Each step runs again from where it stopped: a download resumes its
-// .part, a venv or a clone already there is kept.
+// hearing model and the silence detector, transcribe.cpp for Cohere Nano (built for the processor) and its model,
+// and the expressive voice (its venv, Chatterbox's weights, the interjection takes heyBMO ships). Every download is
+// pinned to its sha256 (catalog.ts). The engine of the local AI is local/engine.ts's (installer.ts calls it). Each
+// step runs again from where it stopped: a download resumes its .part, a venv or a clone already there is kept.
 import { cp, lstat, mkdir, readdir, rm, symlink, writeFile } from 'node:fs/promises';
 import { arch, homedir } from 'node:os';
 import { join } from 'node:path';
@@ -48,6 +48,7 @@ export const paths = (data: string) => ({
   uv: join(data, 'uv', 'uv'),
   piper: join(data, 'piper', 'bin', 'python'),
   whisper: join(data, 'whisper', 'build', 'bin', 'whisper-cli'),
+  transcribe: join(data, 'transcribe', 'build', 'bin', 'transcribe-cli'),
   models: join(data, 'models'),
   expressive: join(data, 'expressive'),
 });
@@ -130,6 +131,41 @@ async function wmodel(c: Ctx): Promise<void> {
   await c.download(m, join(dir, m.name), [0, split]);
   c.progress(split, 'Downloading the silence detector');
   await c.download(FILES.vad, join(dir, FILES.vad.name), [split, 100]);
+}
+
+async function transcribe(c: Ctx): Promise<void> {
+  const dir = join(c.data, 'transcribe');
+  const src = join(dir, 'src');
+  const build = join(dir, 'build');
+  const have = await readdir(join(src, '.git')).then(
+    () => true,
+    () => false,
+  );
+  if (!have) {
+    c.progress(0, 'Fetching transcribe.cpp');
+    await rm(src, { recursive: true, force: true });
+    await c.run(['git', 'clone', '--depth', '1', '--branch', FILES.transcribeGit.tag, FILES.transcribeGit.url, src]);
+  }
+  c.progress(10, 'Preparing Cohere’s engine for the processor');
+  const flags = ['-DTRANSCRIBE_VULKAN=OFF', '-DCMAKE_BUILD_TYPE=Release', '-DTRANSCRIBE_BUILD_TESTS=OFF'];
+  await c.run(['cmake', '-S', src, '-B', build, ...flags]);
+  c.progress(15, 'Building Cohere’s engine');
+  await c.run(
+    ['cmake', '--build', build, '--config', 'Release', '--target', 'transcribe-cli', '-j', String(c.hw.cores)],
+    {
+      // "[ 42%] Building CXX object …"
+      pct: (l) => {
+        const m = /^\[\s*(\d+)%\]/.exec(l);
+        return m ? 15 + Math.round(Number(m[1]) * 0.85) : null;
+      },
+    },
+  );
+}
+
+async function cmodel(c: Ctx): Promise<void> {
+  const m = FILES.cohereModel;
+  c.progress(0, `Downloading ${m.name}`);
+  await c.download(m, join(c.data, 'models', m.name), [0, 100]);
 }
 
 // The expressive voice: Python 3.11 with torch built for the PC's GPU (voiceDevice: CUDA 12.8, XPU or ROCm 7.1),
@@ -261,4 +297,13 @@ async function bmo(c: Ctx): Promise<void> {
   await c.run([process.execPath, join(c.root, 'daemon', 'src', 'term', 'main.ts'), '--frames']);
 }
 
-export const STEPS: Record<string, (c: Ctx) => Promise<void>> = { uv, piper, whisper, wmodel, expressive, bmo };
+export const STEPS: Record<string, (c: Ctx) => Promise<void>> = {
+  uv,
+  piper,
+  whisper,
+  wmodel,
+  transcribe,
+  cmodel,
+  expressive,
+  bmo,
+};

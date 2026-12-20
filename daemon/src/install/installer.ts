@@ -144,6 +144,7 @@ type Job = { id: string; ids: string[]; argv?: string[] };
 // What a feature the chat asks for needs, and its name in the offer
 const FEATURES: Record<string, { name: string; ids: string[] }> = {
   dictation: { name: 'Dictation', ids: ['whisper', 'wmodel'] },
+  cohere: { name: 'Cohere Nano', ids: ['transcribe', 'cmodel'] },
   voice: { name: 'His voice', ids: ['piper'] },
 };
 const LOCK_RETRY_MS = 30000;
@@ -273,6 +274,12 @@ export class Installer {
           [FILES.model.large.name, FILES.model.small.name].some((m) => existsSync(join(p.models, m))) &&
           existsSync(join(p.models, FILES.vad.name))
         );
+      case 'transcribe':
+        return (
+          existsSync(p.transcribe) || existsSync(join(homedir(), '.local/src/transcribe.cpp/build/bin/transcribe-cli'))
+        );
+      case 'cmodel':
+        return existsSync(join(p.models, FILES.cohereModel.name));
       case 'engine':
         return this.engine.installed();
       case 'expressive':
@@ -355,6 +362,7 @@ export class Installer {
   private ownFiles(id: string): boolean {
     const p = paths(this.data);
     if (id === 'whisper') return existsSync(p.whisper);
+    if (id === 'transcribe') return existsSync(p.transcribe);
     if (id === 'uv') return existsSync(p.uv);
     return true;
   }
@@ -650,6 +658,11 @@ export class Installer {
         for (const f of [FILES.model.large.name, FILES.model.small.name, FILES.vad.name])
           for (const n of [f, `${f}.part`]) await gone(join(p.models, n));
         return;
+      case 'transcribe':
+        return gone(join(this.data, 'transcribe'));
+      case 'cmodel':
+        for (const n of [FILES.cohereModel.name, `${FILES.cohereModel.name}.part`]) await gone(join(p.models, n));
+        return;
       case 'engine':
         return this.engine.remove();
       case 'bmo':
@@ -717,7 +730,8 @@ export class Installer {
   // settings and keys stay, and the system packages
   async removeAll(): Promise<void> {
     this.cancel(true);
-    for (const id of ['piper', 'expressive', 'whisper', 'wmodel', 'uv']) await this.removeUser(id);
+    for (const id of ['piper', 'expressive', 'whisper', 'wmodel', 'transcribe', 'cmodel', 'uv'])
+      await this.removeUser(id);
     await this.engine.removeAll();
     for (const d of ['python', 'downloads']) await rm(join(this.data, d), { recursive: true, force: true });
     await rm(join(this.cache, 'uv'), { recursive: true, force: true });
@@ -752,7 +766,7 @@ export class Installer {
           (await du(join(this.cache, 'cuda'))) +
           (await du(join(this.cache, 'neo'))),
       ),
-      dictation: mb((await d('whisper')) + (await d('models'))),
+      dictation: mb((await d('whisper')) + (await d('transcribe')) + (await d('models'))),
       engine: mb(e.engine),
       models: mb(e.models),
       other: mb(await d('uv')),
@@ -790,7 +804,7 @@ export class Installer {
 
   // ── The chat's offers ──
 
-  // feature: dictation, voice, or tool:<id> (a PC tool bmo-pc missed). null: nothing to offer (it is there, it was
+  // feature: dictation, cohere, voice, or tool:<id> (a PC tool bmo-pc missed). null: nothing to offer (it is there, it was
   // offered since the daemon started, or the user said Do not ask again)
   async offer(feature: string): Promise<ServerEvent | null> {
     await this.loaded;

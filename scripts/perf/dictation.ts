@@ -1,13 +1,14 @@
 // Dictation: from the end of speech to the text, on 10 fixed French recordings (Chatterbox in French, made once in
 // ~/.cache/heybmo/perf/dictation/), through the daemon's own transcribe() with the user's dictionary prompt; whisper's
 // own "load time" from a run of whisper-cli with the same model; the words it got wrong.
-// `node scripts/perf/dictation.ts [label]` writes docs/perf/data/dictation-<label>.json.
+// `node scripts/perf/dictation.ts [label] [whisper|cohere]` writes docs/perf/data/dictation-<label>.json.
 import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { loadDict, promptOf } from '../../daemon/src/dictionary.ts';
 import { transcribe } from '../../daemon/src/voice.ts';
+import type { DictationEngine } from '../../shared/protocol.ts';
 import { stats, writeData } from './common.ts';
 
 export const PHRASES = [
@@ -64,12 +65,13 @@ function recording(i: number): Buffer {
 
 if (import.meta.main) {
   const label = process.argv[2] ?? 'now';
+  const engine: DictationEngine = process.argv[3] === 'cohere' ? 'cohere' : 'whisper';
   const prompt = promptOf(loadDict().words);
   const rows = [];
   for (let i = 0; i < PHRASES.length; i++) {
     const pcm = recording(i);
     const t0 = performance.now();
-    const heard = await transcribe(pcm, 'fr', prompt);
+    const heard = await transcribe(pcm, 'fr', prompt, engine);
     rows.push({
       text: PHRASES[i],
       heard,
@@ -77,15 +79,19 @@ if (import.meta.main) {
       wer: Math.round(wer(PHRASES[i], heard) * 1000) / 1000,
     });
   }
-  const one = spawnSync(WHISPER, ['-m', MODEL, '-l', 'fr', '-nt', '-f', join(DIR, '0.wav')], { encoding: 'utf8' });
-  const load = Number(one.stderr.match(/load time =\s+([\d.]+) ms/)?.[1] ?? 0);
+  const one =
+    engine === 'whisper'
+      ? spawnSync(WHISPER, ['-m', MODEL, '-l', 'fr', '-nt', '-f', join(DIR, '0.wav')], { encoding: 'utf8' })
+      : null;
+  const load = Number(one?.stderr.match(/load time =\s+([\d.]+) ms/)?.[1] ?? 0);
   const out = {
+    engine,
     ms: stats(rows.map((r) => r.ms)),
     wer: stats(rows.map((r) => r.wer)),
     whisperLoadMs: load,
     prompt,
     rows,
   };
-  console.log(JSON.stringify({ ms: out.ms, wer: out.wer, whisperLoadMs: load }));
+  console.log(JSON.stringify({ engine, ms: out.ms, wer: out.wer, whisperLoadMs: load }));
   await writeData('dictation-' + label, out);
 }

@@ -404,6 +404,9 @@ Item {
         function onVoiceLangChanged() {
             stage.play("voiceLang", stage.store.voiceLang);
         }
+        function onDictationEngineChanged() {
+            stage.play("dictationEngine", stage.store.dictationEngine);
+        }
         function onShortcutChanged() {
             stage.play("shortcut", stage.store.shortcut);
         }

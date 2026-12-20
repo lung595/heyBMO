@@ -1,0 +1,82 @@
+{
+ "at": "2026-12-20T00:19:52.077Z",
+ "engine": "cohere",
+ "ms": {
+  "n": 10,
+  "mean": 513.4,
+  "median": 524,
+  "p95": 587,
+  "max": 587
+ },
+ "wer": {
+  "n": 10,
+  "mean": 0.02,
+  "median": 0,
+  "p95": 0.14,
+  "max": 0.14
+ },
+ "whisperLoadMs": 0,
+ "prompt": "Quickshell, niri, Feishin, DMS, QALF, Damso, BMO",
+ "rows": [
+  {
+   "text": "Ouvre Firefox et va sur la page des actualités.",
+   "heard": "Ouvre Firefox et va sur la page des actualités.",
+   "ms": 559,
+   "wer": 0
+  },
+  {
+   "text": "Mets la musique un peu moins fort, s’il te plaît.",
+   "heard": "Mets la musique un peu moins fort s'il te plaît.",
+   "ms": 469,
+   "wer": 0
+  },
+  {
+   "text": "Rappelle-moi dans vingt minutes de sortir les lasagnes du four.",
+   "heard": "Rappelle-moi dans vingt minutes de sortir les lasagnes du four.",
+   "ms": 557,
+   "wer": 0
+  },
+  {
+   "text": "Quel temps fait-il demain matin à Lyon ?",
+   "heard": "Quel temps fait-il demain matin à Lyon ?",
+   "ms": 442,
+   "wer": 0
+  },
+  {
+   "text": "Éteins le Bluetooth et active le mode ne pas déranger.",
+   "heard": "Éteins le Bluetooth et active le mode Ne pas déranger.",
+   "ms": 524,
+   "wer": 0
+  },
+  {
+   "text": "Écris un message à Julie pour lui dire que je serai en retard.",
+   "heard": "Écris un message à Julie, pour lui dire que je serai en retard.",
+   "ms": 538,
+   "wer": 0
+  },
+  {
+   "text": "Combien de place reste-t-il sur mon disque dur ?",
+   "heard": "Combien de places reste-t-il sur mon disque dur ?",
+   "ms": 516,
+   "wer": 0.1
+  },
+  {
+   "text": "Lance la playlist de Noël dans Feishin.",
+   "heard": "Lance la playlist de Noël dans Fashion.",
+   "ms": 471,
+   "wer": 0.143
+  },
+  {
+   "text": "Ferme toutes les fenêtres sauf le terminal.",
+   "heard": "Ferme toutes les fenêtres sauf le terminal.",
+   "ms": 471,
+   "wer": 0
+  },
+  {
+   "text": "Explique-moi comment marche la mémoire partagée de la carte graphique.",
+   "heard": "Explique-moi comment marche la mémoire partagée de la carte graphique.",
+   "ms": 587,
+   "wer": 0
+  }
+ ]
+}
