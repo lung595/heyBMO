@@ -5,6 +5,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## Unreleased
 
+## 0.8.0 - 2026-12-20
+
 ### Added
 
 - **Cohere Nano as a second hearing engine**: Settings › Voice › Hearing engine picks Whisper (whisper.cpp on the graphics card, the default) or Cohere Transcribe 2.0 Nano (transcribe.cpp on the processor, a 504 MB Q8 model). BMO installs Cohere on demand from Settings › System › Dependencies or when you hold Space without it, and keeps both engines local. On the ten French dictation samples it cut errors from 7 % to 2 % and time from 1.24 s to 0.51 s. The dictionary's words are hints for Whisper; its replacements work with both. `scripts/install-cohere.sh` does the same from a terminal.
