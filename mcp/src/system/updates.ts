@@ -96,13 +96,16 @@ function folderOf(id: string, dir: string): string {
   return join(dir, id);
 }
 
-// what the folder holds of the user's that an update could lose: '' for nothing
+// what the folder holds of the user's that an update could lose: '' for nothing. A branch with no upstream or no
+// branch at all cannot be pulled either, so DMS would clone over it
 async function localWork(folder: string): Promise<string> {
-  const r = await run('git', ['-C', folder, 'status', '--porcelain', '--branch']);
+  const r = await run('git', ['-C', folder, 'status', '--porcelain', '--branch', '--untracked-files=all']);
   if (r.code) return 'not a git folder DMS can pull';
   const [branch, ...files] = r.out.split('\n');
   if (files.some(Boolean)) return 'changes not committed';
-  return /\[ahead \d+/.test(branch) ? 'commits not pushed' : '';
+  if (/\[ahead \d+/.test(branch)) return 'commits not pushed';
+  if (!branch.includes('...')) return 'a local branch with no upstream';
+  return (await run('git', ['-C', folder, 'stash', 'list'])).out ? 'stashed changes' : '';
 }
 
 // the plugin's version from its manifest, else its commit
@@ -111,7 +114,8 @@ async function versionOf(folder: string): Promise<string> {
     const v = JSON.parse(readFileSync(join(folder, 'plugin.json'), 'utf8')).version;
     if (typeof v === 'string' && v) return v;
   } catch {}
-  return (await run('git', ['-C', folder, 'rev-parse', '--short', 'HEAD'])).out;
+  const r = await run('git', ['-C', folder, 'rev-parse', '--short', 'HEAD']);
+  return r.code ? '' : r.out;
 }
 
 export async function updatePlugins(dir = pluginsDir()): Promise<{ run: Run; changes: Change[] }> {
@@ -144,4 +148,6 @@ export async function updatePlugins(dir = pluginsDir()): Promise<{ run: Run; cha
 
 // The lines install_updates' answer ends with: one per change, tab-separated (quick.ts reads them back)
 export const changeLines = (all: Change[]): string =>
-  all.length ? `changes:\n${all.map((c) => [c.name, c.from, c.to, c.result].join('\t')).join('\n')}` : 'changes: none';
+  all.length
+    ? `changes:\n${all.map((c) => [c.name, c.from, c.to, c.result].map((f) => f.replace(/\s+/g, ' ')).join('\t')).join('\n')}`
+    : 'changes: none';

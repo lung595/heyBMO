@@ -28,7 +28,7 @@ const FAKES: Record<string, string> = {
   *screenshot-window*) prev=; for a; do [ "$prev" = --path ] && printf PNGDATA > "$a"; prev=$a; done ;;
 esac`,
   dms: `case "$*" in
-  "plugins update --all --check") printf 'Update available for plugin: Clean One (ID: clean)\\nUpdate available for plugin: Dirty One (ID: dirty)\\nUpdate available for plugin: ahead\\n\\nFound 3 plugin(s) with available updates.\\n' ;;
+  "plugins update --all --check") printf 'Update available for plugin: Clean One (ID: clean)\\nUpdate available for plugin: Dirty One (ID: dirty)\\nUpdate available for plugin: ahead\\nUpdate available for plugin: local\\n\\nFound 4 plugin(s) with available updates.\\n' ;;
   "plugins update clean") sed -i 's/"1.0"/"1.1"/' "$XDG_CONFIG_HOME/dms/plugins/clean/plugin.json"; echo 'Plugin updated successfully: Clean One' ;;
   *getDoNotDisturb*) echo true ;;
   *getSettings*) echo '[{"key":"voice","label":"Speak replies","section":"Voice","value":"dictation","choices":{"off":"Off","dictation":"When I dictate","always":"Always"}},{"key":"miniKinds","label":"Notifications","section":"Bar & Island","value":"messages,email","choices":{"messages":"Messages","email":"E-mails","screenshots":"Screenshots"},"many":true}]' ;;
@@ -275,8 +275,8 @@ test('pc_power: lock at once; sleep, restart and shut down ask first', async () 
   }
 });
 
-// DMS's plugins folder: three git repos with an update each; one clean, one with a file changed, one with a commit
-// not pushed
+// DMS's plugins folder: four git repos with an update each; one clean, one with a file changed, one with a commit
+// not pushed, one on a branch with no upstream
 async function pluginRepos(dir: string) {
   const git = (cwd: string, ...a: string[]) =>
     execFileP('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'init.defaultBranch=main', ...a], { cwd });
@@ -293,6 +293,12 @@ async function pluginRepos(dir: string) {
   }
   await git(join(dir, 'ahead'), 'add', '.');
   await git(join(dir, 'ahead'), 'commit', '-qm', 'mine');
+  const local = join(dir, 'local');
+  await mkdir(local);
+  await git(local, 'init', '-q');
+  await writeFile(join(local, 'plugin.json'), JSON.stringify({ id: 'local', version: '1.0' }));
+  await git(local, 'add', '.');
+  await git(local, 'commit', '-qm', 'mine only');
 }
 
 test('install_updates: one card, dnf as admin then Flatpak, and whether to restart', async () => {
@@ -318,11 +324,11 @@ test('install_updates: one card, dnf as admin then Flatpak, and whether to resta
     // the plugins: the clean one updated by DMS, the two holding the user's work kept and said why
     assert.match(
       textOf(r),
-      /DMS plugins: done\nClean One: updated\nDirty One: kept, changes not committed\nahead: kept, commits not pushed/,
+      /DMS plugins: done\nClean One: updated\nDirty One: kept, changes not committed\nahead: kept, commits not pushed\nlocal: kept, a local branch with no upstream/,
     );
     assert.match(
       textOf(r),
-      /\nchanges:\nkernel\t6\.1-1\t6\.2-1\tupdated\nClean One \(plugin\)\t1\.0\t1\.1\tupdated\nDirty One \(plugin\)\t1\.0\t\tkept\nahead \(plugin\)\t1\.0\t\tkept$/,
+      /\nchanges:\nkernel\t6\.1-1\t6\.2-1\tupdated\nClean One \(plugin\)\t1\.0\t1\.1\tupdated\nDirty One \(plugin\)\t1\.0\t\tkept\nahead \(plugin\)\t1\.0\t\tkept\nlocal \(plugin\)\t1\.0\t\tkept$/,
     );
     // rpm and flatpak list: read before and after, at once
     assert.deepEqual(
