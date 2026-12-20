@@ -90,6 +90,8 @@ test('the binds of the config and its includes, comments and slashdash skipped',
   assert.deepEqual(b.includes, [join(dir, 'parts', 'binds.kdl'), join(dir, 'heybmo.kdl')]);
   assert.deepEqual(await state(n), {
     combo: 'Mod+Shift+B',
+    listen: null,
+    dictate: null,
     included: true,
     def: 'Super+Shift+B',
     file: join(dir, 'heybmo.kdl'),
@@ -223,6 +225,54 @@ test('the old Super+Space bind is dropped from heybmo.kdl once, the toggle kept,
   assert.equal(await readFile(join(dir, 'heybmo.kdl'), 'utf8'), text);
 });
 
+test('the voice keys: each its own bind, never one of BMO\'s others, taken away with "", kept when the old bind goes', async () => {
+  const { dir, n } = await desk(CONFIG, MINE);
+  assert.equal(await setCombo('Ctrl+Alt+B', n, 'listen'), null);
+  assert.equal(await setCombo('Ctrl+Alt+D', n, 'dictate'), null);
+  const text = await readFile(join(dir, 'heybmo.kdl'), 'utf8');
+  assert.match(
+    text,
+    /^\s+Ctrl\+Alt\+B hotkey-overlay-title="heyBMO: Talk to BMO" \{ spawn "dms" "ipc" "call" "heybmo" "listen"; \}$/m,
+  );
+  assert.match(
+    text,
+    /^\s+Ctrl\+Alt\+D hotkey-overlay-title="heyBMO: Dictate anywhere" \{ spawn "dms" "ipc" "call" "heybmo" "dictate"; \}$/m,
+  );
+  assert.deepEqual(
+    { ...(await state(n)), file: '' },
+    {
+      combo: 'Mod+Shift+B',
+      listen: 'Ctrl+Alt+B',
+      dictate: 'Ctrl+Alt+D',
+      included: true,
+      def: 'Super+Shift+B',
+      file: '',
+    },
+  );
+  // one of his other binds, in any spelling: refused, nothing written
+  assert.equal(await setCombo('Alt+Ctrl+b', n, 'dictate'), 'BMO already has Alt+Ctrl+b: Talk to BMO.');
+  assert.equal(await setCombo('Super+Shift+B', n, 'listen'), 'BMO already has Super+Shift+B: Toggle.');
+  assert.equal(await readFile(join(dir, 'heybmo.kdl'), 'utf8'), text);
+  // the same key again for itself is no clash
+  assert.equal(await setCombo('Ctrl+Alt+B', n, 'listen'), null);
+  // "" takes a voice key away; the toggle never goes
+  assert.equal(await setCombo('', n, 'listen'), null);
+  assert.equal((await state(n)).listen, null);
+  assert.match((await setCombo('', n)) ?? '', /not a shortcut/);
+  assert.equal((await state(n)).combo, 'Mod+Shift+B');
+  // the old Super+Space bind dropped: the voice keys stay
+  await writeFile(
+    join(dir, 'heybmo.kdl'),
+    (await readFile(join(dir, 'heybmo.kdl'), 'utf8')).replace(
+      'binds {',
+      'binds {\n    Mod+Space { spawn "dms" "ipc" "call" "heybmo" "talk"; }',
+    ),
+  );
+  assert.equal(await dropTalk(n), null);
+  assert.equal((await state(n)).dictate, 'Ctrl+Alt+D');
+  assert.doesNotMatch(await readFile(join(dir, 'heybmo.kdl'), 'utf8'), /Space/);
+});
+
 const realNiri = (() => {
   try {
     execFileSync('niri', ['--version'], { stdio: 'ignore' });
@@ -269,6 +319,8 @@ test('in the daemon: what niri has and a check go to the page that asked, a chan
     assert.deepEqual(await a.next('shortcut'), {
       type: 'shortcut',
       combo: 'Mod+Shift+B',
+      listen: null,
+      dictate: null,
       included: true,
       def: 'Super+Shift+B',
       file: join(niriDir, 'heybmo.kdl'),
@@ -283,6 +335,10 @@ test('in the daemon: what niri has and a check go to the page that asked, a chan
     assert.equal(seen.combo, 'Ctrl+Shift+B');
     assert.equal(seen.error, undefined);
     assert.equal(b.evs.filter((e) => e.type === 'shortcut').length, 1, 'the other page sees the change only');
+    // a voice key by its fn: the toggle stays
+    a.send({ type: 'shortcut', action: 'set', combo: 'Ctrl+Alt+D', fn: 'dictate' });
+    const voiced = await a.next('shortcut');
+    assert.deepEqual([voiced.combo, voiced.dictate], ['Ctrl+Shift+B', 'Ctrl+Alt+D']);
     assert.match(await readFile(join(niriDir, 'heybmo.kdl'), 'utf8'), /Ctrl\+Shift\+B hotkey-overlay-title/);
     assert.match(await readFile(join(dir, 'bin', 'niri.log'), 'utf8'), /^msg action load-config-file$/m);
     a.end();

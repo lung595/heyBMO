@@ -319,14 +319,15 @@ Item {
             });
             const note = root.named(r, "note");
             verify(note.visible);
-            verify(root.find(note, i => i.text === "Ctrl+Shift+B is also Firefox and LibreWolf's bookmarks toolbar, Chrome's bookmarks bar and VS Code's build task. niri keeps the keys: there, it would open BMO instead."));
+            verify(root.find(note, i => i.text === "Ctrl+Shift+B is also Firefox and LibreWolf's bookmarks toolbar, Chrome's bookmarks bar and VS Code's build task. niri keeps the keys: there, BMO gets them instead."));
             compare(root.named(r, "refused").text, "");
             test.shot(wide, "w-shortcut-note");
             mouseClick(root.named(r, "keep"));
             compare(JSON.stringify(last()), JSON.stringify({
                 "type": "shortcut",
                 "action": "set",
-                "combo": "Ctrl+Shift+B"
+                "combo": "Ctrl+Shift+B",
+                "fn": "toggle"
             }));
             compare(change.label, "Saving…");
             verify(!change.enabled);

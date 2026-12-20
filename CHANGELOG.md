@@ -5,6 +5,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## Unreleased
 
+### Added
+
+- **Voice keys**: two new shortcuts in Settings › General › Shortcuts, set by pressing the keys (none by default). **Talk to BMO**: press, speak, press again; the Island shows BMO listening, writing, thinking with what you said, then the start of his answer (click: his chat). **Dictate anywhere**: press, speak, press again; your words are pasted where the cursor is, in any app (Ctrl+Shift+V in a terminal), and stay in the clipboard. Each shows in the Island as a live activity of DMS 2.2 with its own small face (a tonal disc, a ring while the mic listens); on DMS 2.1 they work unseen. Also `dms ipc call heybmo listen` and `dms ipc call heybmo dictate`.
+
+### Removed
+
+- The "Dictation shortcut sends your words to" row (Settings › Voice), a placeholder that did nothing: the two voice keys replace it.
+
 ## 0.8.0 - 2026-12-20
 
 ### Added

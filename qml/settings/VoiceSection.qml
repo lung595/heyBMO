@@ -4,7 +4,7 @@ import QtQuick
 import "../common"
 
 // Settings › Voice: how BMO speaks (when, with which engine and voice), how you speak to him (the dictation
-// language, the shortcut's target), the conversation mode and the dictionary.
+// language and engine), the conversation mode and the dictionary.
 Column {
     id: section
 
@@ -133,24 +133,6 @@ Column {
                 ]
                 value: section.store.dictationEngine
                 onPicked: v => section.store.setDictationEngine(v)
-            }
-        }
-        SettingRow {
-            settingKey: "dictTarget"
-            below: Choice {
-                options: [
-                    {
-                        "value": "bmo",
-                        "label": "BMO",
-                        "icon": "smart_toy"
-                    },
-                    {
-                        "value": "cursor",
-                        "label": "Where the cursor is",
-                        "icon": "text_select_end"
-                    }
-                ]
-                value: "bmo"
             }
         }
         SettingRow {

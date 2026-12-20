@@ -4,8 +4,9 @@ import QtQuick
 import "../common"
 import "combo.mjs" as Combo
 
-// Settings › General › Shortcuts › Shortcut: BMO's keys in niri, drawn as key caps, and Change, which takes the next
-// combo pressed (Esc cancels, Backspace puts back the default). The daemon checks it (shared/shortcut.ts): one niri
+// Settings › General › Shortcuts: one of BMO's keys in niri (fn: toggle, or the voice keys listen and dictate), drawn
+// as key caps, and Change, which takes the next combo pressed (Esc cancels, Backspace puts back the toggle's default
+// or takes a voice key away). The daemon checks it (shared/shortcut.ts): one niri
 // already has is refused, naming niri's action; one an app uses too gets a note, kept if the user wants; then the
 // daemon writes heybmo.kdl, checked by niri validate and put back on a refusal. When niri's config does not include
 // that file, a card shows the exact line and adds it on Add the line only.
@@ -13,7 +14,12 @@ SettingRow {
     id: row
 
     required property BrainLink link
-    readonly property var current: link.shortcut
+    property string fn: "toggle"
+    // the toggle's combo and default, or a voice key's (no default)
+    readonly property var current: fn === "toggle" ? link.shortcut : Object.assign({}, link.shortcut, {
+        "combo": link.shortcut[fn] ?? "",
+        "def": ""
+    })
     // waiting for the keys
     property bool capturing: false
     // the combo pressed: waiting for the daemon's check, then for Keep it on a note
@@ -47,8 +53,12 @@ SettingRow {
         if (combo !== current.combo)
             link.shortcutDo({
                 "action": "set",
-                "combo": combo
+                "combo": combo,
+                "fn": fn
             });
+    }
+    function backspace() {
+        return current.def ? "Backspace puts back " + current.def : "Backspace takes it away";
     }
     // why the combo pressed or the last change was refused ("": it was not)
     function refusal() {
@@ -60,17 +70,22 @@ SettingRow {
     }
     // what a key does while capturing; the keyboard's focus goes back to Change after
     function press(key, modifiers) {
-        const combo = key === Qt.Key_Backspace && !(modifiers & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier | Qt.ShiftModifier)) ? current.def : Combo.comboOf(key, modifiers);
-        if (key !== Qt.Key_Escape && !combo)
+        const back = key === Qt.Key_Backspace && !(modifiers & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier | Qt.ShiftModifier));
+        const combo = back ? current.def : Combo.comboOf(key, modifiers);
+        if (key !== Qt.Key_Escape && !combo && !back)
             return;
         changeButton.forceActiveFocus(Qt.TabFocusReason);
         if (key === Qt.Key_Escape)
             cancel();
-        else
+        else if (!combo) {
+            // a voice key taken away
+            capturing = false;
+            keep();
+        } else
             check(combo);
     }
 
-    settingKey: "shortcutKeys"
+    settingKey: fn === "toggle" ? "shortcutKeys" : fn + "Keys"
 
     // a combo with nothing in its way is saved at once; the others wait for the user
     Connections {
@@ -127,7 +142,7 @@ SettingRow {
             border.width: 2
             border.color: M3E.color.primary
             Accessible.role: Accessible.Button
-            Accessible.name: "Press the new shortcut. Escape cancels, Backspace puts back " + row.current.def
+            Accessible.name: "Press the new shortcut. Escape cancels, " + row.backspace()
             Keys.onShortcutOverride: event => event.accepted = true
             Keys.onPressed: event => {
                 event.accepted = true;
@@ -163,7 +178,7 @@ SettingRow {
         M3Text {
             width: parent.width
             visible: row.capturing
-            text: "Esc cancels. Backspace puts back " + row.current.def + "."
+            text: "Esc cancels. " + row.backspace() + "."
             role: M3E.type.bodySmall
             wrapMode: Text.Wrap
             color: M3E.color.primary
@@ -186,7 +201,7 @@ SettingRow {
             spacing: 8
             M3Text {
                 width: parent.width
-                text: row.noted ? row.pending + " is also " + row.checked.apps.join(", ").replace(/, ([^,]*)$/, " and $1") + ". niri keeps the keys: there, it would open BMO instead." : ""
+                text: row.noted ? row.pending + " is also " + row.checked.apps.join(", ").replace(/, ([^,]*)$/, " and $1") + ". niri keeps the keys: there, BMO gets them instead." : ""
                 role: M3E.type.bodyMedium
                 wrapMode: Text.Wrap
                 color: M3E.color.onSurfaceVariant
@@ -213,7 +228,7 @@ SettingRow {
             objectName: "includeCard"
             width: parent.width
             height: card.height + 24
-            visible: row.current.known && !row.current.included && !row.includeLater
+            visible: row.fn === "toggle" && row.current.known && !row.current.included && !row.includeLater
             radius: M3E.shape.medium
             color: M3E.color.surfaceContainerHighest
             Column {

@@ -2,7 +2,7 @@
 // The single source of truth for what the daemon (daemon/src), its clients (the chat in qml/chat, the
 // `heybmo` command) and the MCP server's tools (mcp/src) say to each other. QML cannot import this file:
 // qml/chat/Client.qml follows it by hand, so a change here goes there too.
-import type { Check, ShortcutState } from './shortcut.ts';
+import type { Check, Fn, ShortcutState } from './shortcut.ts';
 import type { Access, Category, Trust, TrustLevel } from './trust.ts';
 
 // ── Vocabulary ──
@@ -15,6 +15,9 @@ export const LANGS = ['fr', 'en', 'auto'] as const;
 export type Lang = (typeof LANGS)[number];
 // Settings › Voice › Dictation engine: whisper.cpp (default) or Cohere Transcribe 2.0 Nano
 export const DICTATION_ENGINES = ['whisper', 'cohere'] as const;
+// the voice keys: talk to BMO, or dictate where the cursor is
+export const VOICE_TOS = ['bmo', 'cursor'] as const;
+export type VoiceTo = (typeof VOICE_TOS)[number];
 export type DictationEngine = (typeof DICTATION_ENGINES)[number];
 // The named moves bmo_act can ask for
 export const MOVES = [
@@ -555,8 +558,9 @@ export type ClientMessage =
     }
   // bmo-pc: a command a tool needed is not on this PC (the chat may offer its package)
   | { type: 'missing'; program: string }
-  // Space held in the chat: start (lang: the Dictation language, engine: the Dictation engine), stop and transcribe, or cancel
-  | { type: 'listen'; on: true; lang?: Lang; engine?: DictationEngine }
+  // Space held in the chat: start (lang: the Dictation language, engine: the Dictation engine), stop and transcribe, or cancel.
+  // to: a voice key's (Settings › General › Shortcuts): the words go to BMO as a message, or are pasted where the cursor is
+  | { type: 'listen'; on: true; lang?: Lang; engine?: DictationEngine; to?: VoiceTo }
   | { type: 'listen'; on: false }
   | { type: 'listen'; cancel: true }
   // Settings › Dictionary and the chat's panel: a word whisper should know, a replacement (a new one for the same
@@ -613,7 +617,7 @@ export type ClientMessage =
   // Settings › General › Shortcuts (shared/shortcut.ts): what niri has for BMO, a combo to check or to set, the
   // include line to add to niri's config.kdl (after the user's yes on the page's card)
   | { type: 'shortcut'; action: 'get' | 'include' }
-  | { type: 'shortcut'; action: 'check' | 'set'; combo: string };
+  | { type: 'shortcut'; action: 'check' | 'set'; combo: string; fn?: Fn };
 
 // ── Daemon → clients ──
 
@@ -695,10 +699,11 @@ export type ServerEvent =
   // that many times in a row (2 to MAX_TIMES; absent: once)
   | { type: 'act'; move: Move | ''; mood: Mood | ''; keys?: Key[]; look?: Look; tricks?: Trick[]; times?: number }
   // the dictation: recording or not, the level every 40 ms, the mic warning, what the hearing engine heard
-  | { type: 'listen'; on: boolean }
+  | { type: 'listen'; on: boolean; to?: VoiceTo }
   | { type: 'level'; rms: number; peak: number }
   | { type: 'warn'; warn: 'low' | 'clip' | null }
-  | { type: 'heard'; text: string }
+  // to: a voice key's words, already given to BMO or pasted (error: why not); without it, for the chat's field
+  | { type: 'heard'; text: string; to?: VoiceTo; error?: string }
   // the voice dictionary (on connect and at each change): the words given to Whisper, newest first, and the
   // replacements applied to what it hears
   | { type: 'dictionary'; words: string[]; rules: DictRule[] }

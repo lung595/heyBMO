@@ -65,6 +65,8 @@ Item {
     // last change failed; a change on its way
     property var shortcut: ({
             "combo": "",
+            "listen": "",
+            "dictate": "",
             "included": true,
             "def": "Super+Shift+B",
             "known": false
@@ -167,7 +169,7 @@ Item {
             "type": "dictionary"
         }, change));
     }
-    // {action: "get"}, {action: "check", combo}, {action: "set", combo}, {action: "include"}
+    // {action: "get"}, {action: "check", combo}, {action: "set", combo, fn}, {action: "include"}
     function shortcutDo(o) {
         if (o.action === "check")
             shortcutCheck = null;
@@ -241,6 +243,8 @@ Item {
         } else if (ev.type === "shortcut") {
             shortcut = {
                 "combo": ev.combo ?? "",
+                "listen": ev.listen ?? "",
+                "dictate": ev.dictate ?? "",
                 "included": ev.included !== false,
                 "def": ev.def ?? "Super+Shift+B",
                 "known": true
