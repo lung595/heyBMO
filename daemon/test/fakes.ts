@@ -8,6 +8,10 @@ import { createConnection, type Socket } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
+import type { ServerEvent } from '../../shared/protocol.ts';
+import { Approvals } from '../src/approvals.ts';
+import { Conversation } from '../src/conversation.ts';
+import type { Brains } from '../src/providers/hub.ts';
 
 // libsecret's command, keeping secrets in <dir>/keyring.json; down: no secret service (an error on stderr)
 const SECRET_TOOL = `#!/usr/bin/env node
@@ -364,4 +368,71 @@ export async function startDaemon(
         d.kill();
       }),
   };
+}
+
+// a voice that says nothing
+const silent = { warm() {}, begin: () => 'u', add() {}, end() {}, line() {}, stop() {}, close() {}, setEngine() {} };
+
+// a conversation whose brain streams `reply` in small pieces and keeps what it was asked; quick: the quick
+// commands on, their install_updates finding nothing to update (the gags' tests)
+export async function streamingConversation(rand: () => number, reply: string, quick = false) {
+  const evs: ServerEvent[] = [];
+  const asked: string[] = [];
+  const brain = {
+    run: async (t: { text: string }, h: { delta: (s: string) => void }) => {
+      asked.push(t.text);
+      for (let i = 0; i < reply.length; i += 7) h.delta(reply.slice(i, i + 7));
+      return { text: reply, tokensIn: 1, tokensOut: 1, cost: 0, window: 0 };
+    },
+    reset() {},
+    forget: () => true,
+    snapshot: () => ({}),
+    close() {},
+    setEngine() {},
+  };
+  const settings = {
+    provider: 'claude',
+    model: 'm',
+    pins: [],
+    failover: { on: false, chain: [] },
+    speed: {
+      quick,
+      profile: false,
+      routing: { on: false, small: { provider: 'claude', model: 'claude-haiku-5-5' } },
+    },
+  };
+  const brains = {
+    settings,
+    current: () => ({ provider: 'claude', model: 'm' }),
+    ready: () => true,
+    info: () => ({ tools: true, vision: true, window: 0 }),
+    tools: async () => false,
+    vision: () => true,
+    price: () => null,
+    window: () => 0,
+    menu: () => [],
+    providers: () => [],
+    overrides: () => ({}),
+    brain: () => brain,
+    // install_updates for the quick command: nothing to update
+    call: async () => ({
+      ok: true,
+      text: 'system packages: done\nFlatpak apps: done\nrestart needed: no\nchanges: none',
+    }),
+    snapshot: () => ({}),
+    reset() {},
+    close() {},
+    setEngine() {},
+  } as unknown as Brains;
+  const file = join(await mkdtemp(join(tmpdir(), 'bmo-r-')), 'history.json');
+  const conv = new Conversation(null, {
+    broadcast: (e) => evs.push(e),
+    approvals: new Approvals(() => {}),
+    speaker: silent,
+    touch: () => {},
+    brains,
+    historyFile: file,
+    rand,
+  });
+  return { conv, evs, asked };
 }

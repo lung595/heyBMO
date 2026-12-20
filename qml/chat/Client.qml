@@ -112,7 +112,7 @@ Scope {
     // battery swap
     signal acted(string move, string mood, var keys, var tricks, int times)
     signal rechargeRequested
-    // a bare greeting in Spider-Verse: the hey face
+    // a greeting in Spider-Verse, now and then (daemon/src/hey.ts): the hey face
     signal heyRequested
     // now and then after an update request, a compliment, a flirt or "rizz": the rizz face, his line (for his
     // bubble, "" none) and what he says aloud ("" nothing)

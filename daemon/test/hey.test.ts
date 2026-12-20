@@ -1,3 +1,5 @@
+// The hey gag: the roll in code (one in five, never two messages in a row, Spider-Verse only), a bare greeting answered
+// by the daemon, and any other greeting found by the model, whose <hey/> plays the face (taken out of the stream).
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { chmod, mkdtemp, writeFile } from 'node:fs/promises';
@@ -6,39 +8,96 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { test } from 'node:test';
-import { heyFace } from '../src/hey.ts';
+import type { Conversation } from '../src/conversation.ts';
+import { HEY_NOTE, heyRoll } from '../src/hey.ts';
+import { RizzMark, rizzNote } from '../src/rizz.ts';
+import { streamingConversation } from './fakes.ts';
 
 const hit = () => 0.1,
   miss = () => 0.5;
 
-test('hey: only a greeting, any case, punctuation, maybe bmo', () => {
+test('hey: a bare greeting, any case, punctuation, maybe bmo, needs no model', () => {
   for (const t of ['salut', 'Hey!', 'BONJOUR.', 'hello bmo', 'Coucou BMO !', 'yo', 'hi?!', '  salut, bmo…  ', 'hey 👋'])
-    assert.deepEqual(heyFace(t, 'spiderverse', false, hit), { face: true, only: true }, t);
+    assert.equal(heyRoll(t, 'spiderverse', false, hit), 'bare', t);
 });
 
-test('hey: a greeting with a request still plays the face, the model answers', () => {
-  for (const t of ['salut, mets de la musique', 'hey bmo what time is it', 'hello hello'])
-    assert.deepEqual(heyFace(t, 'spiderverse', false, hit), { face: true, only: false }, t);
+test('hey: any other message on a won roll goes to the model, which says whether it greets', () => {
+  for (const t of ['bonsoir', 'salut BMO ça va ?', 'good morning', 'wesh', 'hello there', 'mets de la musique, salut'])
+    assert.equal(heyRoll(t, 'spiderverse', false, hit), 'ask', t);
 });
 
-test('hey: not greetings', () => {
-  for (const t of ['hier', 'yoga', 'history', 'bonjourno', 'mets de la musique, salut', 'heyy', 'bmo'])
-    assert.equal(heyFace(t, 'spiderverse', false, hit), null, t);
+test('hey: one in five, never two messages in a row, only in Spider-Verse', () => {
+  assert.equal(heyRoll('salut', 'spiderverse', false, miss), null);
+  assert.equal(
+    heyRoll('salut', 'spiderverse', false, () => 0.199),
+    'bare',
+  );
+  assert.equal(
+    heyRoll('salut', 'spiderverse', false, () => 0.2),
+    null,
+  );
+  // the previous message got it: no roll at all
+  let rolled = 0;
+  assert.equal(
+    heyRoll('bonsoir', 'spiderverse', true, () => {
+      rolled++;
+      return 0;
+    }),
+    null,
+  );
+  assert.equal(rolled, 0);
+  for (const look of ['smooth', undefined, '']) assert.equal(heyRoll('salut', look, false, hit), null);
 });
 
-test('hey: one in five, never twice in a row', () => {
-  assert.deepEqual(heyFace('salut', 'spiderverse', false, miss), { face: false, only: false });
-  assert.deepEqual(heyFace('salut', 'spiderverse', true, hit), { face: false, only: false });
-  assert.equal(heyFace('salut', 'spiderverse', false, () => 0.199)!.face, true);
-  assert.equal(heyFace('salut', 'spiderverse', false, () => 0.2)!.face, false);
-  // a run of draws that would all hit: hey, then not, then hey
-  let last = false;
-  const faces = [1, 2, 3, 4].map(() => (last = heyFace('hey', 'spiderverse', last, hit)!.face));
-  assert.deepEqual(faces, [true, false, true, false]);
+test('hey: the mark is taken out of the stream, even cut between chunks', () => {
+  const m = new RizzMark();
+  assert.equal(m.push('<h') + m.push('ey/>Bonsoir') + m.push(' <b>') + m.end(), 'Bonsoir <b>');
+  assert.ok(m.hey);
+  assert.ok(!m.found);
+  const both = new RizzMark();
+  assert.equal(both.push('<hey/><rizz/>Salut !') + both.end(), 'Salut !');
+  assert.ok(both.hey && both.found);
 });
 
-test('hey: not in the smooth look', () => {
-  for (const look of ['smooth', undefined, '']) assert.equal(heyFace('salut', look, false, hit), null);
+const say = (c: { conv: Conversation }, text: string, look = 'spiderverse') =>
+  c.conv.say(text, [], look, false, false, '', true);
+
+test("hey: a greeting the model finds plays the face once, its words untouched; the next message can't", async () => {
+  const c = await streamingConversation(hit, '<hey/><say>Good evening!</say>Bonsoir ! Ça va bien.');
+  await say(c, 'bonsoir bmo, ça va ?');
+  assert.ok(c.asked[0].includes(HEY_NOTE));
+  assert.equal(c.evs.filter((e) => e.type === 'hey').length, 1);
+  assert.equal((c.evs.at(-1) as { text: string }).text, 'Bonsoir ! Ça va bien.');
+  // the next one, a won roll again: no note, no face
+  await say(c, 'wesh');
+  assert.ok(!c.asked[1].includes('<hey/>'));
+  assert.equal(c.evs.filter((e) => e.type === 'hey').length, 1);
+  // then it may come again
+  await say(c, 'good morning');
+  assert.ok(c.asked[2].includes(HEY_NOTE));
+});
+
+test('hey: a lost roll or the smooth look asks nothing; a message the model finds no greeting in plays nothing', async () => {
+  const lost = await streamingConversation(miss, 'Bonsoir !');
+  await say(lost, 'bonsoir');
+  assert.ok(!lost.asked[0].includes('<hey/>'));
+  const smooth = await streamingConversation(hit, 'Bonsoir !');
+  await say(smooth, 'bonsoir', 'smooth');
+  assert.ok(!smooth.asked[0].includes('<hey/>'));
+  const no = await streamingConversation(hit, 'Il est 13 h.');
+  await say(no, 'quelle heure est-il');
+  assert.ok(no.asked[0].includes(HEY_NOTE));
+  assert.equal(no.evs.filter((e) => e.type === 'hey').length, 0);
+});
+
+test('hey: both rolls won: both notes, both gags when the model marks both', async () => {
+  const c = await streamingConversation(hit, '<hey/><rizz/><say>Hi!</say>Salut, je lance la mise à jour.');
+  await say(c, 'salut bmo, fais les mises à jour');
+  assert.ok(c.asked[0].includes(HEY_NOTE) && c.asked[0].includes(rizzNote(true)));
+  assert.deepEqual(
+    c.evs.filter((e) => e.type === 'hey' || e.type === 'rizz').map((e) => e.type),
+    ['hey', 'rizz'],
+  );
 });
 
 test('hey: a bare greeting in Spider-Verse is answered at once, without the model, and kept', async () => {

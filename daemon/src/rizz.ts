@@ -29,20 +29,26 @@ export const rizzRoll = (rand = Math.random): RizzRoll => (rand() >= 0.2 ? null 
 export const rizzLang = (text: string, chatLang: Lang): 'fr' | 'en' =>
   looksEnglish(text) ? 'en' : looksFrench(text) || chatLang !== 'en' ? 'fr' : 'en';
 
-const MARK = /<rizz(\s+own)?\s*\/?>[ \t]*\n?/gi;
-// Takes the mark out of the stream wherever it comes; a mark cut between two chunks is held back until whole
+const MARK = /<(?:rizz(\s+own)?|(hey))\s*\/?>[ \t]*\n?/gi;
+// Takes the mark out of the stream wherever it comes, and the hey gag's <hey/> (hey.ts); a mark cut between two
+// chunks is held back until whole
 export class RizzMark {
   found = false;
   // <rizz own/>: the line that follows is the model's own
   own = false;
+  // <hey/>: the message greets
+  hey = false;
   private held = '';
   push(chunk: string): string {
-    const s = (this.held + chunk).replace(MARK, (_, own) => {
-      this.found = true;
-      this.own ||= !!own;
+    const s = (this.held + chunk).replace(MARK, (_, own, hey) => {
+      if (hey) this.hey = true;
+      else {
+        this.found = true;
+        this.own ||= !!own;
+      }
       return '';
     });
-    const m = /<(?:r(?:i(?:z(?:z(?:\s+(?:o(?:w(?:n)?)?)?)?(?:\s*\/?)?)?)?)?)?$/i.exec(s);
+    const m = /<(?:r(?:i(?:z(?:z(?:\s+(?:o(?:w(?:n)?)?)?)?(?:\s*\/?)?)?)?)?|h(?:e(?:y(?:\s*\/?)?)?)?)?$/i.exec(s);
     this.held = m ? s.slice(m.index) : '';
     return m ? s.slice(0, m.index) : s;
   }

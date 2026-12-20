@@ -249,7 +249,10 @@ model picked by default is Claude Sonnet 5.5, with plain requests going to Haiku
 1. You type in the composer (`qml/chat/Composer.qml`) and press Enter: `Client.send()` writes
    `{"type":"say","text":…,"look":…}` on the socket.
 2. The daemon's `server.ts` routes it to `Conversation.say()`: the message joins the timeline (saved half a
-   second later), every client gets `user`, and the hey gag may answer at once in Spider-Verse. One time in five
+   second later), every client gets `user`, and the hey gag's dice roll in Spider-Verse (`hey.ts`: one time in five,
+   never two messages in a row): a bare greeting gets his hey face and a 'hey' with no model, any other message a
+   note asking the model whether it greets, in any language and anywhere in it, and to start with `<hey/>` if so,
+   which plays the face (taken out of the stream like the rizz mark). One time in five
    the rizz gag's dice win (`rizz.ts`, rolled before the turn, and only when BMO is in view: the message came from
    the open Island, his window or `bmo`, never from a voice key or `heybmo "…"`): a note after the message asks the model whether it
    is about the system's updates, a compliment, a flirt or "rizz", and to start its reply with `<rizz/>` if so

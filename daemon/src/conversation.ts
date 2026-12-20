@@ -30,7 +30,7 @@ import { DidFilter, dropDid, inputOf, resultText, withActions } from './action-l
 import type { Approvals } from './approvals.ts';
 import { SESSION_GAP_MS } from './config.ts';
 import { eraseCopies, places } from './copies.ts';
-import { heyFace } from './hey.ts';
+import { HEY_NOTE, heyRoll } from './hey.ts';
 import { HistoryWriter, lastExchanges, type Saved } from './history.ts';
 import { readImages } from './images.ts';
 import { readKnowledge } from './knowledge.ts';
@@ -138,8 +138,11 @@ export class Conversation {
   private unseen: number[] = [];
   private firstDelta = 0;
   private sentAt = 0;
-  // the previous greeting got the hey face
+  // the previous message got the hey face; this one's won roll, until the model's <hey/> plays it (hey.ts)
   private heyed = false;
+  private heyAsk = false;
+  // the hey gag's dice (tests give their own; BMO_RIZZ=off leaves them alone)
+  private readonly heyRand: () => number;
   // this turn's rizz gag (rizz.ts): its line, already at the start of the reply, or the model's own awaited
   private lead = '';
   private ownRizz = false;
@@ -194,6 +197,7 @@ export class Conversation {
     this.erase = deps.erase ?? (() => eraseCopies(places(deps.historyFile)));
     this.now = deps.now ?? Date.now;
     this.rand = deps.rand ?? (process.env.BMO_RIZZ === 'off' ? () => 1 : Math.random);
+    this.heyRand = deps.rand ?? Math.random;
     this.writer = new HistoryWriter(
       () => ({
         session: this.session,
@@ -568,11 +572,12 @@ export class Conversation {
     const context = exchanges(this.history, (u) => u.session === session);
     this.history.push({ role: 'user', text: shown, at, tools: [], session, ...(n ? { images: paths } : {}) });
     this.broadcast({ type: 'user', text: shown, at, session });
-    const hey = heyFace(text, look, this.heyed);
-    if (hey) this.heyed = hey.face;
-    if (hey?.face) this.broadcast({ type: 'hey' });
+    const hey = heyRoll(text, look, this.heyed, this.heyRand);
+    this.heyed = hey === 'bare';
+    this.heyAsk = hey === 'ask';
+    if (hey === 'bare') this.broadcast({ type: 'hey' });
     // nothing but a greeting: BMO's hey is the whole answer, the model is not asked
-    if (hey?.only && !n) {
+    if (hey === 'bare' && !n) {
       this.history.push({ role: 'bmo', text: 'hey', at: this.now() });
       this.persist();
       this.broadcast({ type: 'done', text: 'hey', cmds: [] });
@@ -597,7 +602,7 @@ export class Conversation {
     this.firstDelta = 0;
     // the rizz gag's roll (rizz.ts): won, the model says whether the message is one for it, or an update runs. Only
     // with BMO in view: a voice key's message has no chat to play it in, and its answer would start with the line
-    this.rizz = hey?.face || !seen ? null : rizzRoll(this.rand);
+    this.rizz = hey === 'bare' || !seen ? null : rizzRoll(this.rand);
     this.rizzLang = rizzLang(text, this.chatLang);
     this.mark = new RizzMark();
     this.lead = '';
@@ -664,7 +669,9 @@ export class Conversation {
               (tookOver ? takeOver(tookOver) : '') +
                 (carry ? '' : this.quickNote(context)) +
                 (this.folder ? folderNote(this.folder) : '') +
-                (this.rizz ? `${text}\n\n${rizzNote(this.rizz === 'own')}` : text),
+                text +
+                (this.heyAsk ? `\n\n${HEY_NOTE}` : '') +
+                (this.rizz ? `\n\n${rizzNote(this.rizz === 'own')}` : ''),
               at,
               this.chatLang,
             ),
@@ -887,6 +894,12 @@ export class Conversation {
     this.firstDelta ||= Date.now();
     const plain = this.mark.push(text);
     if (this.mark.found) this.rizzHit(this.mark.own && this.rizz === 'own' ? 'own' : 'line');
+    // the model says the message greets: the hey face, once
+    if (this.mark.hey && this.heyAsk) {
+      this.heyAsk = false;
+      this.heyed = true;
+      this.broadcast({ type: 'hey' });
+    }
     const kept = this.did.push(plain);
     if (kept) this.onShown(kept);
   }
