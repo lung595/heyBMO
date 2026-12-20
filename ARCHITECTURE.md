@@ -573,20 +573,22 @@ use, the picks that fit, the memory setting, the download going on). Everything 
 `~/.local/share/heybmo/llama`: `engine/<build>-<backend>/` (llama.cpp's official release for CUDA 13, CUDA 12,
 Vulkan or the CPU, the first that sees its device), `engine.json`, `models/<id>/` (a GGUF, its vision projector
 `mmproj-*`, `model.json`), `downloads/` (`.part` files, resumed, renamed once their sha256 matches). The daemon
-runs llama-server in router mode on 127.0.0.1 and a free port (16k context, one slot) at the first turn, or as a
+runs llama-server in router mode on 127.0.0.1 and a free port (32k context, one slot) at the first turn, or as a
 chat opens. The chat says when it shows with `warm` (the message that also starts the claude process); the memory
 setting (`local` in providers.json) decides the rest: `island` (the default) loads the model in use as a chat opens
 and stops the server once the last one closed and no reply runs, `onUse` unloads it after the idle time (`--sleep-idle-seconds`), `always` keeps it and the daemon up.
 llama.cpp is installed only by the page's Install button. A local brain (Local AI, Ollama, LM Studio) has its own small model for the automatic model,
 `speed.routing.local`, none by default (`Conversation.small`): nothing leaves the PC. Its prompt is `systemPrompt`'s `short`
 one, and for Local AI the chat's `warm` has the models in use read it into llama-server's cache (`AiSdkBrain.warm`).
+Its prompt and tools take about 9k of the 32k, so its history is cut by size too (`LOCAL_CHARS` in `ai-sdk.ts`), oldest
+exchange first; the chat's context ring shows the last request (`TurnEnd.ctx`), not the sum of a turn's tool steps.
 
 The suggested models are `data/local-models.json` (`catalogue.ts`): GitHub's copy on heyBMO's main branch, fetched at
 most once a day and kept in `llama/catalogue.json` with when it was checked, else the copy the plugin ships; what comes
 from the network is validated field by field (Hugging Face GGUF refs only, each weights file's sha256 pinned and checked
 by `pull` before a download) and dropped whole at the first fault. `picks.ts` turns it into what this PC can run:
-quality from the catalogue (BMO's tools and French, measured once with his prompt), memory computed (GGUF, KV cache at
-16k and one slot, llama.cpp's buffers) against the card or two thirds of the RAM for a shared GPU or the processor, speed
+quality from the catalogue (BMO's tools and French, measured once with his prompt), memory computed (GGUF, KV cache measured at
+16k and one slot, doubled for the 32k context, llama.cpp's buffers) against the card or two thirds of the RAM for a shared GPU or the processor, speed
 scaled from the RTX 5080 the catalogue was measured on by the memory bandwidth (`hardware.ts` reads the RAM modules
 from udev; graphics cards by name, llmfit's table). After a download, `bench.ts` runs llama-bench on BMO's prompt
 length once no reply runs, with llama-server stopped, and keeps the result per model and engine build in

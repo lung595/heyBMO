@@ -1036,7 +1036,7 @@ export class Conversation {
       cost: cost ?? 0,
       conv: this.conv,
       tps: secs > 0.05 ? Math.round(tokensOut / secs) : 0,
-      ctx: tokensIn + tokensOut,
+      ctx: end.ctx || tokensIn + tokensOut,
       window: end.window || (ref ? this.brains.window(ref.provider, ref.model) : 0),
       ...(cost === null ? { unpriced: true } : {}),
       ...(estimated ? { estimated: true } : {}),

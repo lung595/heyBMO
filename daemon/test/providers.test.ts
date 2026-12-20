@@ -6,6 +6,7 @@ import { readFile } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
+import { trim } from '../src/providers/ai-sdk.ts';
 import { type Client, type Daemon, type FakeServer, fakeOpenAI, startDaemon } from './fakes.ts';
 
 const KEY = 'sk-test-SECRET-0123456789-1a2b';
@@ -86,6 +87,8 @@ test('tools: a call goes through bmo-pc, the result goes back to the model', asy
     assert.deepEqual([act.move, act.mood], ['wave', 'happy']);
     const done = await c.next('done', 20000);
     assert.equal(done.text, 'Watch! Done.');
+    // two requests of 1000 in and 50 out: the tokens add up, the context holds the last one only
+    assert.deepEqual([done.stats.in, done.stats.ctx], [2000, 1050]);
     const msgs = lastBody().messages;
     assert.equal(msgs.at(-2).tool_calls[0].function.name, 'bmo_act');
     assert.equal(msgs.at(-1).role, 'tool');
@@ -253,4 +256,21 @@ test('heybmo "…": a failed turn prints the error and exits 1; the daemon log k
   } finally {
     await d.stop();
   }
+});
+
+test("the local AI's history: the oldest exchanges go, whole, past its characters; the last one stays", () => {
+  const ex = (at: number, n: number) => ({ at, messages: [{ role: 'user' as const, content: 'x'.repeat(n) }] });
+  const all = [ex(1, 500), ex(2, 500), ex(3, 500)];
+  assert.deepEqual(
+    trim(all).map((x) => x.at),
+    [1, 2, 3],
+  );
+  assert.deepEqual(
+    trim(all, 1200).map((x) => x.at),
+    [2, 3],
+  );
+  assert.deepEqual(
+    trim(all, 10).map((x) => x.at),
+    [3],
+  );
 });

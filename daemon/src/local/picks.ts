@@ -1,10 +1,11 @@
 // The models Settings › Local AI suggests (catalogue.ts: data/local-models.json), and for each one what this PC makes
 // of it. Quality is ours and the same on every PC: tool calls right out of 16 and French from 1 to 5, measured with
-// BMO's own prompt and tools. Memory is computed: the GGUF, its KV cache for the 16k context and one slot, and
+// BMO's own prompt and tools. Memory is computed: the GGUF, its KV cache for the context (runner.ts) and one slot, and
 // llama.cpp's buffers, against a card's own memory or, on a shared GPU or the processor, the RAM it may take. Speed is
 // estimated from the memory bandwidth (words come at the speed weights are read) scaled from the RTX 5080 the
 // catalogue was measured on, and replaced by this PC's own check (bench.ts) once a model is installed.
 import type { Hardware } from './hardware.ts';
+import { CONTEXT } from './runner.ts';
 
 export type Entry = {
   id: string;
@@ -14,7 +15,8 @@ export type Entry = {
   sha256: string;
   name: string;
   about: string;
-  // the download (weights and vision projector), the KV cache at 16k with one slot, the weights kept in RAM
+  // the download (weights and vision projector), the KV cache at 16k with one slot (as measured; scaled to CONTEXT),
+  // the weights kept in RAM
   bytes: number;
   kvMiB: number;
   cpuMiB: number;
@@ -121,7 +123,7 @@ export function device(hw: Hardware): Device {
 // What a model takes in the device's memory: a card leaves the RAM-kept weights out
 export function needMiB(e: Entry, d: Device): number {
   const card = d.kind === 'cuda' || d.kind === 'gpu';
-  return Math.round(e.bytes / MiB - (card ? e.cpuMiB : 0) + e.kvMiB + BUFFERS);
+  return Math.round(e.bytes / MiB - (card ? e.cpuMiB : 0) + (e.kvMiB * CONTEXT) / 16384 + BUFFERS);
 }
 
 export function estimate(e: Entry, d: Device): Speed {
