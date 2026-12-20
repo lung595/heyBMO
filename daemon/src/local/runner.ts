@@ -14,8 +14,8 @@ import type { Engine } from './engine.ts';
 
 export type Memory = { keep: LocalKeep; idleMin: number };
 // BMO's prompt and tools take about 9k tokens (llama-server.log, 2026-12-20): 16k left the conversation 7k, a few
-// turns with tools. 32k and one slot: the KV cache grows by its global layers only on sliding-window models (Gemma 4
-// 12B: 8.1 GB at 16k, 9.3 GB at 32k with four slots), and picks.ts counts it twice over to be safe
+// turns with tools. 32k and one slot: picks.ts doubles the KV cache measured at 16k, exact for full-attention models
+// and more than enough for sliding-window ones, whose global layers alone grow (Gemma 4 12B: 8.1 GB at 16k)
 export const CONTEXT = 32768;
 
 // A server left by a daemon that died without stopping it (its PID in server.pid): stopped if that PID still runs

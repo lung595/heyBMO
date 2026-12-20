@@ -61,8 +61,9 @@ function plainExchanges(carry: Message[]): Exchange[] {
 }
 
 // What the local AI's history may take, in characters: its context less the prompt and tools (about 9k tokens) and
-// room for the turn (3k), at 3 characters a token (French and tool JSON)
-const LOCAL_CHARS = (CONTEXT - 12288) * 3;
+// room for the turn and its tool results (8k: a result keeps up to 20,000 characters), at 2.5 characters a token
+// (French, tool JSON, paths and numbers)
+const LOCAL_CHARS = Math.round((CONTEXT - 17408) * 2.5);
 const sizeOf = (x: Exchange) => JSON.stringify(x.messages).length;
 
 // The oldest exchanges go first, whole, so no tool result loses its call: past KEEP messages, or past chars
