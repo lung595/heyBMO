@@ -202,22 +202,29 @@ time, tested without drawing), played by `act`. From DMS's WMO code (`wCode`), i
 | WMO codes | Scene |
 |---|---|
 | 0, 1 | **Sun**: sunglasses drop on his face, he leans back; at night (`isDay` false) a moon and stars, he yawns |
-| 2, 3 | **Clouds**: a cloud drifts over and shades him, he peeks out |
+| 2, 3 | **Clouds**: a cloud drifts over and shades him, he peeks out; at night (**nightclouds**) the moon behind the cloud and the night sky |
 | 45, 48 | **Fog**: the scene greys out, BMO squints and waves it away |
 | 51–57, 61–67, 80–82 | **Rain**: drops fall on him, he opens an umbrella; heavy (65, 67, 82) bounces off it; freezing (56, 57, 66, 67) he shivers |
 | 71–77, 85, 86 | **Snow**: flakes settle on his head, he shakes them off |
 | 95, 96, 99 | **Storm**: dark sky, a flash and a jolt, his screen flickers; hail (96, 99) taps the umbrella |
-| any code, wind ≥ 40 km/h | **Wind**: overrides sun and clouds: he leans into it, the umbrella flips (rain) |
+| any code, wind ≥ 40 km/h | **Wind**: overrides sun and clouds: he leans into it, the umbrella flips (rain); at night (**nightwind**) the moon and the night sky |
 
 Where it plays:
 
 - **Big face** (the open Island's chat, his window): the whole scene, ~4 s, then the reply.
 - **Bar** (34 × 28): no scene, a sign in his corner for 10 s (a drop, a sun, a flake, a bolt) and the matching face.
-- **Island**, closed: the brief's activity shows the same sign beside the MiniFace.
+- **Island**, closed: whenever the chat is closed, BMO's pill shows his small face in the scene's mood, the scene's
+  icon (22 × 22, animated on a 2 s loop) and a short line built from the data, in the reply language: "Il pleut,
+  12°", or the wind in km/h for the wind scenes. It stays about 4 s, or as long as he speaks, with the voice off too;
+  Stop shows only while he speaks. With the chat on screen the big face acts it instead.
 
 Looks: **Smooth** at 60 fps, eased; **Spider-Verse** at 12 drawings a second, halftone rain and snow, smears on the
-umbrella, one comic freeze with lettering ("SPLOSH!", "BRRR!", "KRAKOOM!"). Skipped in fullscreen and Do Not
-Disturb; no sound.
+umbrella, one comic freeze with lettering ("SPLOSH!", "BRRR!", "KRAKOOM!"). Skipped with Settings › Appearance ›
+Weather scenes off, in fullscreen and in Do Not Disturb; no sound.
+
+Built: the big face and the closed Island (feat/weather-act); the bar sign is in progress. To try the Island with no
+model: `dms ipc call heybmo mini weather:CODE,WIND,DAY,TEMP` (WMO code, wind in km/h, 1 for day or 0 for night,
+degrees), e.g. `weather:61,10,1,12` (rain by day) or `weather:3,10,0,2` (clouds at night).
 
 ## Slices
 

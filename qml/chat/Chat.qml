@@ -114,6 +114,9 @@ FocusScope {
             return;
         box.face.weatherScene = scene;
         doAct("weather", "");
+        // the reply's words wait for the scene, 4.2 s at most (guarded: a running shell may keep an older ReplyScreen)
+        if (typeof screen.hold === "function")
+            screen.hold(Math.min(4200, box.face.realAt(box.face.actLen) * 1000));
     }
     // skate: the tricks asked for; times: a named move in a row (Face.doAct)
     function doAct(move, mood, keys, skate, times) {
@@ -327,6 +330,11 @@ FocusScope {
         target: box.face
         function onStopRequested() {
             daemon.hush();
+        }
+        // another act cut the weather scene: its held words show at once
+        function onActChanged() {
+            if (box.face.act !== "weather" && typeof screen.hold === "function")
+                screen.hold(0);
         }
     }
     Connections {

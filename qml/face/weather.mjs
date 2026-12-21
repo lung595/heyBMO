@@ -209,10 +209,11 @@ export function umbrellaAt(sc, x, B, T) {
         k = H.k,
         open = ramp(x, u.openAt - 0.25, u.openAt + 0.05) * (1 - ramp(x, shut, shut + 0.3)),
         flip = u.flipAt ? ramp(x, u.flipAt, u.flipAt + 0.12) : 0;
-    // the canopy over his head, its rim 128 px over his hand (home size)
+    // the canopy over his head, its rim 118 px over his hand (home size): its dome clears the chat's top; blown
+    // inside out, 162 px: the dome hanging under its rim clears his head
     const R = k * (20 + 82 * open),
         cx = h[0] - k * 58 * open,
-        cy = h[1] - k * (128 + 34 * flip);
+        cy = h[1] - k * (118 + 44 * flip);
     return { h: h, k: k, c: [cx, cy], R: R, dome: k * (8 + 38 * open) * (1 - 2 * flip), open: open, flip: flip };
 }
 function domeY(U, px) {
@@ -323,20 +324,22 @@ export function drawBack(ctx, sc, x, comic, T, W, H) {
         ctx.save();
         ctx.beginPath();
         ctx.rect(0, 0, W, H);
-        ctx.arc(84, 60, 26, 0, TAU, true);
+        ctx.arc(92, 76, 26, 0, TAU, true);
         ctx.clip();
-        disc(ctx, 70, 70, 30, "#fff3b0", INK, 2.5);
+        disc(ctx, 78, 86, 30, "#fff3b0", INK, 2.5);
         ctx.restore();
         ctx.save();
         ctx.beginPath();
-        ctx.arc(70, 70, 31, 0, TAU);
+        ctx.arc(78, 86, 31, 0, TAU);
         ctx.clip();
-        disc(ctx, 84, 60, 26, null, INK, 2.5);
+        disc(ctx, 92, 76, 26, null, INK, 2.5);
         ctx.restore();
     }
     if (sc.sun) {
-        const cx = 64,
-            cy = 64,
+        // the sun, the moon and the cloud over them clear the chat's face box's round top left corner (its top is
+        // at y 12 of this frame)
+        const cx = 72,
+            cy = 84,
             spin = (comic ? Math.floor(x * 12) / 12 : x) * 0.6;
         ctx.save();
         ctx.translate(cx, cy);
@@ -457,9 +460,9 @@ export function drawFront(ctx, sc, x, comic, T, W, H) {
     }
     if (sc.cloud && !P) {
         // it drifts over the sun and stops (tint shades the sky); at 2.9 s it goes on its way
-        const cx = -120 + 210 * ramp(x, 0.2, 1.3) + 420 * ramp(x, 2.9, 3.9);
+        const cx = -112 + 210 * ramp(x, 0.2, 1.3) + 420 * ramp(x, 2.9, 3.9);
         // hidden in a freeze frame: the panel's corner would cut it
-        cloud(ctx, cx, 66, 42, "#f4f7fb", comic);
+        cloud(ctx, cx, 82, 42, "#f4f7fb", comic);
     }
     if (sc.glasses !== undefined) glasses(ctx, T, x, sc.glasses);
     if (sc.flash) flicker(ctx, T, x - sc.flash, comic);

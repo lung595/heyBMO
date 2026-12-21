@@ -92,7 +92,7 @@ Item {
         id: weatherGone
         interval: 4000
         onTriggered: if (voice.voiced)
-            restart();
+            restart()
         else
             root.weatherSign = null
     }
@@ -361,8 +361,7 @@ Item {
                 "day": n[2] !== 0,
                 "temp": n[3]
             });
-        }
-        else if (what === "snap")
+        } else if (what === "snap")
             return snapMinis(arg);
         else if (what === "style" || what === "island" || what === "side" || what === "screens") {
             // in memory only: the saved settings stay as they are (and come back with the next change)

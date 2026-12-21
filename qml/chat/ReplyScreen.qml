@@ -57,6 +57,24 @@ Rectangle {
     readonly property var rowsView: Exchanges.rowsOf(ask ? [] : client.shown?.cmds ?? [], streaming, rowsOpen)
     readonly property string label: recharging ? "> RECHARGING…" : ask ? "> " + ask.title.toUpperCase() : client.listening ? "> LISTENING…" : copied ? "> COPIED ✓  " + copied : asked ? "> " + client.shown.ask : "> BEEP!"
 
+    // the weather scene on his face: the reply's words wait for it (ms; 0 lets them out at once), shown as they were
+    property string heldReply: ""
+    // the exchange the words were held on: another one opened meanwhile shows its own
+    property int heldAt: -1
+    function hold(ms) {
+        if (!holdTimer.running) {
+            heldReply = client.shownReply;
+            heldAt = client.selected;
+        }
+        holdTimer.interval = Math.max(1, ms);
+        if (ms > 0)
+            holdTimer.restart();
+        else
+            holdTimer.stop();
+    }
+    Timer {
+        id: holdTimer
+    }
     function copy(code) {
         Quickshell.clipboardText = code;
         // its first line, cut at 40 characters
@@ -220,7 +238,7 @@ Rectangle {
                 objectName: "replyBody"
                 width: parent.width
                 visible: !screen.live && !screen.ask
-                reply: screen.client.shown ? screen.client.shownReply : "Write to me below, or hold Space and talk."
+                reply: screen.client.shown ? holdTimer.running && screen.client.selected === screen.heldAt ? screen.heldReply : screen.client.shownReply : "Write to me below, or hold Space and talk."
                 streaming: screen.streaming
                 fontFamily: screen.fontFamily
                 onCopyRequested: code => screen.copy(code)
