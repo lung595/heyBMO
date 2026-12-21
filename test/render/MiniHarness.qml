@@ -306,6 +306,87 @@ Window {
             }
         },
         {
+            "name": "mini-smooth-weather-rain",
+            "props": {
+                "style": "smooth",
+                "face": "content",
+                "weather": {
+                    "scene": "rain",
+                    "line": "Il pleut, 12°",
+                    "mood": "content"
+                },
+                "weatherAt": 0.5
+            }
+        },
+        {
+            "name": "mini-smooth-weather-nightclouds",
+            "props": {
+                "style": "smooth",
+                "face": "content",
+                "weather": {
+                    "scene": "nightclouds",
+                    "line": "Nuageux, 2°",
+                    "mood": "content"
+                },
+                "weatherAt": 0.5
+            }
+        },
+        {
+            "name": "mini-comic-weather-rain",
+            "props": {
+                "style": "smooth",
+                "comic": true,
+                "face": "content",
+                "weather": {
+                    "scene": "rain",
+                    "line": "Il pleut, 12°",
+                    "mood": "content"
+                },
+                "weatherAt": 0.5
+            }
+        },
+        {
+            "name": "mini-pixel-weather-rain",
+            "props": {
+                "style": "pixel",
+                "face": "content",
+                "weather": {
+                    "scene": "rain",
+                    "line": "Il pleut, 12°",
+                    "mood": "content"
+                },
+                "sign": "note"
+            }
+        },
+        {
+            "name": "mini-smooth-weather-rain-1x",
+            "props": {
+                "style": "smooth",
+                "face": "content",
+                "weather": {
+                    "scene": "rain",
+                    "line": "Il pleut, 12°",
+                    "mood": "content"
+                },
+                "weatherAt": 0.5
+            },
+            "scale": 1
+        },
+        {
+            "name": "mini-smooth-weather-nightclouds-1x",
+            "props": {
+                "style": "smooth",
+                "face": "content",
+                "weather": {
+                    "scene": "nightclouds",
+                    "line": "Nuageux, 2°",
+                    "mood": "content"
+                },
+                "weatherAt": 0.5
+            },
+            "scale": 1
+        },
+        {
             "name": "mini-smooth-1x",
             "props": {
                 "style": "smooth",

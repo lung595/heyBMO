@@ -89,7 +89,13 @@ MiniFace {
             presence.faces = presence.faces.concat([bmo]);
     }
     onPresenceChanged: register()
-    Component.onCompleted: register()
+    Component.onCompleted: {
+        register();
+        // the weather he reads (Plugin.qml's weatherSign); a running shell keeps the MiniFace type it loaded first:
+        // one from before the weather sign has no such property
+        if ("weather" in this)
+            weather = Qt.binding(() => plugin?.weatherSign ?? null);
+    }
     Component.onDestruction: {
         count(false);
         if (held)

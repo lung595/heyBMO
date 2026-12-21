@@ -4,6 +4,7 @@ import QtQuick
 import "../face/body.mjs" as Body
 import "../face/ink.mjs" as Ink
 import "../face/lipsync.mjs" as Lipsync
+import "../face/weather.mjs" as Weather
 import "mini.mjs" as Mini
 import "pixel.mjs" as Pixel
 
@@ -20,6 +21,12 @@ Item {
     property string face: "idle"
     property string sign: ""
     property int dots: 3
+    // the weather he just read (Weather.miniSign: scene, line, mood): its small icon in his corner instead of the
+    // sign, on a dark badge (its colours are made for the Island's dark surface), its 2 s loop at weatherAt;
+    // none on the LCD
+    property var weather: null
+    property real weatherAt: 0
+    readonly property bool weatherShown: !!weather && !pixel
     property bool lit: true
     property bool asleep: false
     // "smooth" (the chat's drawing) or "pixel" (the LCD); comic: Spider-Verse, moves held 1/12 s with a flash and
@@ -204,6 +211,19 @@ Item {
     }
     // the sign in his screen's top right corner, drawn in ink
     function paintSign(ctx) {
+        if (weatherShown) {
+            ctx.save();
+            ctx.scale(unit, unit);
+            ctx.translate(19.4, 1.4);
+            ctx.fillStyle = outline;
+            ctx.beginPath();
+            ctx.roundedRect(0, 0, 13.2, 13.2, 3, 3);
+            ctx.fill();
+            ctx.translate(0.6, 0.6);
+            Weather.drawMini(ctx, weather.scene, weatherAt, 12 / 22, comic);
+            ctx.restore();
+            return;
+        }
         if (!sign)
             return;
         if (pixel) {
@@ -290,6 +310,17 @@ Item {
         interval: mini.talkHold * 1000
         repeat: true
         onTriggered: mini.talkStep()
+    }
+
+    // the weather icon's loop: 30 drawings a second (Spider-Verse holds each for 1/12 s itself)
+    Timer {
+        interval: 33
+        repeat: true
+        running: mini.weatherShown && mini.running
+        onTriggered: {
+            mini.weatherAt = (mini.weatherAt + interval / 1000) % 2;
+            mini.paint(signs);
+        }
     }
 
     // the move's clock: every frame in Smooth, every drawing in Spider-Verse (1/12 s) and on the LCD (1/8 s)
@@ -478,6 +509,13 @@ Item {
         if (sign && running && sign !== "dots")
             pop.restart();
     }
+    onWeatherShownChanged: {
+        weatherAt = 0;
+        paint(signs);
+        if (weatherShown && running)
+            pop.restart();
+    }
+    onWeatherChanged: paint(signs)
 
     // the pointer: hover looks, a click opens, a press held 150 ms picks him up
     MouseArea {
