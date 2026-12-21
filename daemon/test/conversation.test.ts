@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import type { ServerEvent } from '../../shared/protocol.ts';
+import { defaultTrust, saveTrust } from '../../shared/trust.ts';
 import { Approvals } from '../src/approvals.ts';
 import { Conversation } from '../src/conversation.ts';
 import { loadHistory } from '../src/history.ts';
@@ -366,6 +367,32 @@ test('a [BMO did: …] line the brain writes itself is never shown nor kept, eve
   assert.equal(done.text, 'Voilà, un regard.\n[1] reste');
   const kept = (await c.saved()).history.find((m: { role: string }) => m.role === 'bmo');
   assert.equal(kept.text, 'Voilà, un regard.\n[1] reste');
+});
+
+test('Settings › Approvals changed between two messages: the brain is told, so an earlier refusal does not stick', async () => {
+  const f = await tmp();
+  const was = process.env.XDG_CONFIG_HOME;
+  process.env.XDG_CONFIG_HOME = f;
+  try {
+    saveTrust({ ...defaultTrust(), web: 'off' });
+    const c = open(f, { t: 1_000_000 });
+    await c.say('cherche les notes de niri');
+    assert.doesNotMatch(JSON.stringify(c.writes.at(-1)), /Approvals changed/);
+    await c.reply('Le web est désactivé.');
+    saveTrust({ ...defaultTrust(), web: 'allowed' });
+    await c.say('cherche les notes de niri');
+    assert.match(
+      JSON.stringify(c.writes.at(-1)),
+      /Settings › Approvals changed since the last message: web is now allowed/,
+    );
+    await c.reply('ok');
+    // nothing changed since: no note
+    await c.say('merci');
+    assert.doesNotMatch(JSON.stringify(c.writes.at(-1)), /Approvals changed/);
+  } finally {
+    if (was === undefined) delete process.env.XDG_CONFIG_HOME;
+    else process.env.XDG_CONFIG_HOME = was;
+  }
 });
 
 test('a message from the bmo terminal tells the brain its folder; the history keeps only the words', async () => {

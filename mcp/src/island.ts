@@ -147,7 +147,7 @@ const NAMES: Record<Category, string> = {
 export function accessOff(cat: Category): Answer | null {
   if (loadTrust()[cat] !== 'off') return null;
   return text(
-    `The user turned ${NAMES[cat]} off (Settings › Permissions). Say so; do not try another way, such as run_shell.`,
+    `The user turned ${NAMES[cat]} off (Settings › Permissions). Say so; do not try another way, such as run_shell. If they turn it back on, call this tool again: the change holds at once.`,
     true,
   );
 }
