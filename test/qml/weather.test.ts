@@ -233,3 +233,31 @@ test('weather: in a tall box, where less of the frame shows on the left, the sun
     Math.min(...discs((c) => drawFront(c, SCENES.clouds, 1.5, false, T(view), 400, 460)).map((a) => a[0]));
   assert.equal(cloudAt([40, 0]) - cloudAt([30, 12]), 10);
 });
+
+test('weather: no backdrop: no scene paints a fill over the whole frame, BMO stands in the chat itself', () => {
+  for (const name of ORDER)
+    for (const comic of [false, true])
+      for (const x of [0.2, 1.0, 1.6, 2.4, 3.3]) {
+        const big: string[] = [];
+        const rec = new Proxy({} as any, {
+          get: (o, k: string) =>
+            k in o
+              ? o[k]
+              : k === 'fillRect'
+                ? (_x: number, _y: number, w: number, h: number) => {
+                    if (w >= 300 && h >= 300) big.push(k);
+                  }
+                : k.startsWith('create')
+                  ? () => ({ addColorStop: noop })
+                  : noop,
+          set: (o, k, v) => {
+            o[k] = v;
+            return true;
+          },
+        });
+        const T = { ...at(name, x).T, held: false, panel: null };
+        drawBack(rec, SCENES[name], x, comic, T, 400, 460);
+        drawFront(rec, SCENES[name], x, comic, T, 400, 460);
+        assert.equal(big.length, 0, name + (comic ? ' comic ' : ' ') + x);
+      }
+});

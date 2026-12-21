@@ -895,15 +895,25 @@ Item {
             // the frame's visible left and top: the sun and the moon keep clear of the box's edge
             "view": [-ox / k, -(oy + weatherAbove) / k]
         };
-        // the sky as a card with round corners over the room it has (his item and the room over it), not a hard
-        // square in the chat
-        ctx.beginPath();
-        ctx.roundedRect(-ox / k, -(oy + weatherAbove) / k, width / k, (height + weatherAbove) / k, 16 / k, 16 / k);
-        ctx.clip();
         if (front)
             Weather.drawFront(ctx, sc, weatherX, comic, T, 400, 460);
         else
             Weather.drawBack(ctx, sc, weatherX, comic, T, 400, 460);
+        // no card round it: what the weather brings fades out toward the edges of the room it has (his item and the
+        // room over it), so nothing stops on a line in the chat
+        const x0 = -ox / k, y0 = -(oy + weatherAbove) / k, w = width / k, h = (height + weatherAbove) / k, f = 28 / k;
+        ctx.globalCompositeOperation = "destination-in";
+        for (const across of [true, false]) {
+            const g = across ? ctx.createLinearGradient(x0, 0, x0 + w, 0) : ctx.createLinearGradient(0, y0, 0, y0 + h);
+            const e = f / (across ? w : h);
+            g.addColorStop(0, "rgba(0,0,0,0)");
+            g.addColorStop(e, "rgba(0,0,0,1)");
+            g.addColorStop(1 - e, "rgba(0,0,0,1)");
+            g.addColorStop(1, "rgba(0,0,0,0)");
+            ctx.fillStyle = g;
+            ctx.fillRect(x0, y0, w, h);
+        }
+        ctx.globalCompositeOperation = "source-over";
     }
     onPainted: {
         if (weatherX >= 0) {

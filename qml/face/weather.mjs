@@ -306,17 +306,9 @@ function skyShift(T) {
 // ---------------------------------------------------------------- behind him: the sky and what hangs in it
 export function drawBack(ctx, sc, x, comic, T, W, H) {
     const B = bodyBox(T);
-    const g = ctx.createLinearGradient(0, 0, 0, H);
-    g.addColorStop(0, sc.sky[0]);
-    g.addColorStop(1, sc.sky[1]);
-    ctx.fillStyle = g;
-    ctx.fillRect(0, 0, W, H);
-    if (comic) halftone(ctx, 0, 0, W, H * 0.55, "rgba(255,255,255,0.13)", 9);
-    // the ground he stands on, on one line in every scene (his feet's at home, 18 px under his box), whatever he does
-    ctx.fillStyle = sc.snow ? "#f4f8fb" : sc.night || sc.moon ? "#1d2a3a" : "rgba(40,60,40,0.18)";
-    ctx.fillRect(0, 347, W, H);
+    // no sky and no ground: what the weather brings floats in the chat itself, round him
     // a comic freeze frame: the panel covers him and most of the sky, its props would only peek out round it
-    if (T.held) return tint(ctx, sc, x, W, H);
+    if (T.held) return;
     const U = umbrellaAt(sc, x, B, T);
     if (sc.stars)
         for (let i = 0; i < 28; i++) {
@@ -397,11 +389,12 @@ export function drawBack(ctx, sc, x, comic, T, W, H) {
             // a bolt across the sky, the sky lit round it for a moment and fading: a soft glow behind him, never the
             // whole frame gone white
             const a = 0.45 * (1 - smooth(f / 0.25)),
-                glow = ctx.createRadialGradient(78, 60, 10, 78, 60, 320);
+                glow = ctx.createRadialGradient(78, 60, 10, 78, 60, 140);
             glow.addColorStop(0, "rgba(255,250,215," + a + ")");
             glow.addColorStop(1, "rgba(255,250,215,0)");
             ctx.fillStyle = glow;
-            ctx.fillRect(0, 0, W, H);
+            // the glow ends before the box's edges: no lit rectangle
+            ctx.fillRect(78 - 140, 0, 280, 200);
             poly(
                 ctx,
                 [
@@ -419,30 +412,9 @@ export function drawBack(ctx, sc, x, comic, T, W, H) {
             );
         }
     }
-    tint(ctx, sc, x, W, H);
     // the umbrella's shaft goes up behind him from the hand on his far side (the canopy is drawn in front)
     if (U) shaft(ctx, U);
 }
-// the scene's light over the sky and what hangs in it, behind him (he keeps his own colours in every scene): dark
-// for night and storms, cold for ice, the cloud's shade while it covers the sun
-function tint(ctx, sc, x, W, H) {
-    if (sc.dark) {
-        ctx.fillStyle = "rgba(10,15,40," + sc.dark + ")";
-        ctx.fillRect(0, 0, W, H);
-    }
-    if (sc.icy) {
-        ctx.fillStyle = "rgba(170,220,255,0.12)";
-        ctx.fillRect(0, 0, W, H);
-    }
-    if (sc.cloud) {
-        const over = ramp(x, 0.9, 1.3) * (1 - ramp(x, 2.9, 3.4));
-        if (over > 0) {
-            ctx.fillStyle = "rgba(30,40,70," + 0.22 * over + ")";
-            ctx.fillRect(0, 0, W, H);
-        }
-    }
-}
-
 function star(ctx, x, y, r, col) {
     const pts = [];
     for (let i = 0; i < 8; i++)
@@ -801,8 +773,6 @@ function fog(ctx, x, comic, W, H) {
     // between to his own motion, and stays light
     x = Math.floor(x * 15 + 1e-6) / 15;
     const clear = ramp(x, 1.4, 2.8);
-    ctx.fillStyle = "rgba(225,229,233," + 0.4 * (1 - 0.75 * clear) + ")";
-    ctx.fillRect(0, 0, W, H);
     // Spider-Verse: fewer, larger banks, a flat core and a soft edge (12 flat ovals read as stacked plates)
     for (let i = 0; i < (comic ? 7 : 12); i++) {
         const r = (80 + 70 * rnd(i, 32)) * (comic ? 1.45 : 1),
