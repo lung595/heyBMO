@@ -8,6 +8,8 @@ import { frame } from '../../qml/face/projection.mjs';
 import { keyPose, tracksOf } from '../../qml/face/realism.mjs';
 import {
   bodyBox,
+  drawBack,
+  drawFront,
   drawMini,
   MINI_MOODS,
   miniLine,
@@ -193,4 +195,41 @@ test("weather: the Island moon's bite is cut out, not painted black (the Island'
     assert.ok(!fills.includes('#000000'), name);
     assert.ok(ops.includes('destination-out'), name);
   }
+});
+
+test('weather: in a tall box, where less of the frame shows on the left, the sun, the moon and the cloud move in with it', () => {
+  // the discs a drawing makes, by radius: the sun's is 32, the moon's 30, the cloud's lobes 42 x their size
+  const discs = (draw: (c: any) => void) => {
+    const arcs: number[][] = [];
+    const rec = new Proxy({} as any, {
+      get: (o, k: string) =>
+        k in o
+          ? o[k]
+          : k === 'arc'
+            ? (x: number, y: number, r: number) => arcs.push([x, y, r])
+            : k.startsWith('create')
+              ? () => ({ addColorStop: noop })
+              : noop,
+      set: (o, k, v) => {
+        o[k] = v;
+        return true;
+      },
+    });
+    draw(rec);
+    return arcs;
+  };
+  const T = (view?: number[]) => ({ ...at('sun', 1).T, held: false, panel: null, view });
+  const sunX = (view?: number[]) =>
+    discs((c) => drawBack(c, SCENES.sun, 1, false, T(view), 400, 460)).find((a) => a[2] === 32)?.[0];
+  const moonX = (view?: number[]) =>
+    discs((c) => drawBack(c, SCENES.night, 1, false, T(view), 400, 460)).find((a) => a[2] === 30)?.[0];
+  // the chat's box (its left at x 30 of the frame): where the scene was drawn
+  assert.equal(sunX([30, 12]), 72);
+  assert.equal(sunX(undefined), 72);
+  // the chat's window, taller: only x 40 on shows, all three move 10 to the right
+  assert.equal(sunX([40, 0]), 82);
+  assert.equal(moonX([40, 0]), 88);
+  const cloudAt = (view?: number[]) =>
+    Math.min(...discs((c) => drawFront(c, SCENES.clouds, 1.5, false, T(view), 400, 460)).map((a) => a[0]));
+  assert.equal(cloudAt([40, 0]) - cloudAt([30, 12]), 10);
 });

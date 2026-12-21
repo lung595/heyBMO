@@ -891,7 +891,9 @@ Item {
             "body": (touch.body || []).map(m),
             "screenQuad": touch.screenQuad ? touch.screenQuad.map(m) : null,
             "held": comic && !!holdNow(),
-            "panel": [48, 88, 304, 344]
+            "panel": [48, 88, 304, 344],
+            // the frame's visible left and top: the sun and the moon keep clear of the box's edge
+            "view": [-ox / k, -(oy + weatherAbove) / k]
         };
         // the sky as a card with round corners over the room it has (his item and the room over it), not a hard
         // square in the chat

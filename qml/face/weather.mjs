@@ -297,6 +297,12 @@ function halftone(ctx, x, y, w, h, col, step) {
         }
 }
 
+// The sun, the moon and the cloud over them sit for the chat's box, whose left edge is at x 30 of the frame; a taller
+// box (the chat's window) shows less on the left (T.view: the frame's visible left and top), and they move in with it
+function skyShift(T) {
+    return Math.max(0, (T.view ? T.view[0] : 30) - 30);
+}
+
 // ---------------------------------------------------------------- behind him: the sky and what hangs in it
 export function drawBack(ctx, sc, x, comic, T, W, H) {
     const B = bodyBox(T);
@@ -319,26 +325,27 @@ export function drawBack(ctx, sc, x, comic, T, W, H) {
                 tw = 0.5 + 0.5 * Math.sin(x * 4 + i * 1.7);
             star(ctx, px, py, 1.5 + 2.5 * rnd(i, 3) * tw, "#fff7c2");
         }
+    const dx = skyShift(T);
     if (sc.moon) {
         // a crescent: the disc with a bite out of it (a clip with a hole), inked on both edges
         ctx.save();
         ctx.beginPath();
         ctx.rect(0, 0, W, H);
-        ctx.arc(92, 76, 26, 0, TAU, true);
+        ctx.arc(92 + dx, 76, 26, 0, TAU, true);
         ctx.clip();
-        disc(ctx, 78, 86, 30, "#fff3b0", INK, 2.5);
+        disc(ctx, 78 + dx, 86, 30, "#fff3b0", INK, 2.5);
         ctx.restore();
         ctx.save();
         ctx.beginPath();
-        ctx.arc(78, 86, 31, 0, TAU);
+        ctx.arc(78 + dx, 86, 31, 0, TAU);
         ctx.clip();
-        disc(ctx, 92, 76, 26, null, INK, 2.5);
+        disc(ctx, 92 + dx, 76, 26, null, INK, 2.5);
         ctx.restore();
     }
     if (sc.sun) {
         // the sun, the moon and the cloud over them clear the chat's face box's round top left corner (its top is
         // at y 12 of this frame)
-        const cx = 72,
+        const cx = 72 + dx,
             cy = 84,
             spin = (comic ? Math.floor(x * 12) / 12 : x) * 0.6;
         ctx.save();
@@ -460,7 +467,7 @@ export function drawFront(ctx, sc, x, comic, T, W, H) {
     }
     if (sc.cloud && !P) {
         // it drifts over the sun and stops (tint shades the sky); at 2.9 s it goes on its way
-        const cx = -112 + 210 * ramp(x, 0.2, 1.3) + 420 * ramp(x, 2.9, 3.9);
+        const cx = -112 + 210 * ramp(x, 0.2, 1.3) + 420 * ramp(x, 2.9, 3.9) + skyShift(T);
         // hidden in a freeze frame: the panel's corner would cut it
         cloud(ctx, cx, 82, 42, "#f4f7fb", comic);
     }
