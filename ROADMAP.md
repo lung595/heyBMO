@@ -84,12 +84,19 @@ Chosen by the user, in this order. Every action that sends or changes something 
 - [ ] What came while you were away: a summary of the notifications you got.
 - [ ] The agenda: read and create events, and reminders.
 - [ ] A to-do list he keeps for you.
-- [ ] A morning brief: the weather, the agenda, the important mails, the reminders.
+- [ ] A morning brief: the weather, the agenda, the important mails, the reminders. Built from the tools below, not its own engine (plan: [docs/design/web-tools.md](docs/design/web-tools.md)).
+  - [ ] Weather from Open-Meteo (no key), for a city set in the settings.
+  - [ ] What came while you were away, and the to-do list, as its first sources.
+  - [ ] Brief v1: weather, reminders, to-do, notifications; an Island activity, the chat's card, `bmo brief`; at the first unlock of the day or when asked.
+  - [ ] The mails and the agenda in the brief, once they exist.
 - [ ] Tidying files (Downloads first), each move on a card.
 - [x] A check for system updates, with the "T'es en manque hein !" gag (only with BMO in view); updating also updates the DMS plugins, never one with local changes.
 - [ ] Explaining a screenshot of a window or of an error.
 - [ ] Home Assistant for the smart home, once there is hardware to drive.
-- [ ] Web search, with its sources.
+- [ ] Web search, with its sources (plan and measurements: [docs/design/web-tools.md](docs/design/web-tools.md)).
+  - [ ] A "web" access category in Settings › Approvals, off by default; every call shows its source.
+  - [ ] `web_search` through a SearXNG instance (JSON), its URL in the settings; a Brave key as an optional fallback.
+  - [ ] `web_read`: a page's clean text (Readability), no cookies, no LAN addresses unless you typed them.
 - [ ] Mini games in the Island.
 - [ ] Translation, spoken and written.
 
