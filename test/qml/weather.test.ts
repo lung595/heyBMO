@@ -106,6 +106,15 @@ test('weather: every scene ends on the pose it starts with, so the idle takes ov
   }
 });
 
+// the frame's top the chat's face shows (FaceBox.qml: 262 x 278, his face under a 44 px margin, the sky over it):
+// Face.qml's weather canvases put the frame's 400 x 460 at the face's scale, his sheet's 200, 260 on its middle
+const chatTop = (() => {
+  const w = 262,
+    h = 278 - 44,
+    k = Math.min(w / 320, h / 360);
+  return -(h / 2 - 260 * k + 44) / k;
+})();
+
 test('weather: the umbrella stays over him and inside his sheet, from opening to closing', () => {
   for (const name of ORDER.filter((n) => SCENES[n].umbrella))
     for (let x = 0; x < SCENES[name].len; x += 1 / 30) {
@@ -118,8 +127,11 @@ test('weather: the umbrella stays over him and inside his sheet, from opening to
         U.c[0] - U.R >= 40 && U.c[0] + U.R <= 360,
         `${where}: the canopy out of his sheet (${U.c[0]} ± ${U.R})`,
       );
-      // (blown inside out, the dome hangs under its rim)
-      assert.ok(U.c[1] - Math.max(0, U.dome) >= 0, `${where}: the canopy above the frame`);
+      // (blown inside out, the dome hangs under its rim), its ink line too, a few px under the chat's top
+      assert.ok(
+        U.c[1] - Math.max(0, U.dome) - 1.25 >= chatTop + 4,
+        `${where}: the canopy's top ${(U.c[1] - Math.max(0, U.dome)).toFixed(1)} cut by the chat's (${chatTop.toFixed(1)})`,
+      );
       // it opens over his head, its rim higher than his box's top
       if (U.open > 0.9 && U.flip < 0.5) assert.ok(U.c[1] < bodyBox(T).y0, `${where}: the canopy not over his head`);
     }
