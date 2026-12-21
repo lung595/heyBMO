@@ -238,8 +238,8 @@ Disturb; no sound.
    Island activity, `bmo brief`. Built first (2026-12-21): briefs.json and its page (presets, sources and order,
    phrases, the short command, Try it now), phrases, command and `/brief [name]` matched in the conversation before
    the quick commands (a brief needs the brain, a quick command none), `bmo brief`; a brief in ~7 s with Sonnet.
-   Left: the first unlock and a time, run by the plugin (the daemon sleeps when idle), the Island activity and card,
-   the clash check of a phrase against the quick commands.
+   Then (2026-12-21, feat/brief-triggers): the first unlock and a time, run by the plugin (the daemon sleeps when
+   idle), the Island activity and card, the clash check of a phrase against the quick commands.
 4. **The weather scenes**, built and tuned on their own (big face, bar sign, Island sign; Smooth and Spider-Verse).
 
 Then, as in the roadmap: Proton Mail through Bridge, mails in the brief, RSS news if wanted.
