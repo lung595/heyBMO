@@ -6,7 +6,7 @@ import { statSync } from 'node:fs';
 import { mkdir, rm } from 'node:fs/promises';
 import { createServer, type Socket } from 'node:net';
 import { join } from 'node:path';
-import { type Brief, cleanBrief, loadBriefs, saveBriefs } from '../../shared/briefs.ts';
+import { loadBriefs, saveBriefs } from '../../shared/briefs.ts';
 import { exportChat } from '../../shared/export.ts';
 import { type ServerEvent, WIDGETS, type Widget } from '../../shared/protocol.ts';
 import { addInclude, check, isFn, niri, setCombo, setDefault, state as shortcutState } from '../../shared/shortcut.ts';
@@ -14,6 +14,7 @@ import { seedSkills } from '../../shared/skills.ts';
 import { actEvent } from './act.ts';
 import { Approvals } from './approvals.ts';
 import { Beat } from './beat.ts';
+import { checkBriefs } from './brief.ts';
 import { tryConnect } from './client.ts';
 import { copyText, pasteText } from './clipboard.ts';
 import { BRAIN_DIR, CACHE_DIR, DATA_DIR, IDLE_MS, SOCKET_PATH, sleepMs, TEMPO_FILE } from './config.ts';
@@ -389,16 +390,19 @@ export async function serve(): Promise<void> {
         approvals.setTrust(m);
         break;
       case 'briefs': {
-        const list = Array.isArray(m.briefs) ? m.briefs.slice(0, 12).map(cleanBrief) : null;
-        if (list) {
-          const kept = list.filter((b, i): b is Brief => !!b && list.findIndex((x) => x?.id === b.id) === i);
+        if (!Array.isArray(m.briefs)) {
+          broadcast({ type: 'briefs', briefs: loadBriefs() });
+          break;
+        }
+        // a phrase that is a quick command is taken out, and the page says which one (refused)
+        void checkBriefs(m.briefs).then(({ kept, refused }) => {
           try {
             saveBriefs(kept);
           } catch (e) {
             console.error(`bmo: briefs not saved: ${logged(e)}`);
           }
-        }
-        broadcast({ type: 'briefs', briefs: loadBriefs() });
+          broadcast({ type: 'briefs', briefs: loadBriefs(), refused });
+        });
         break;
       }
       case 'out':

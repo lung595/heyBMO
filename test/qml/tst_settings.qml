@@ -287,6 +287,17 @@ Item {
             mouseClick(root.find(at, i => i.label === "Sat"));
             mouseClick(root.find(at, i => i.label === "Mon"));
             compare(JSON.stringify(link.briefs[0].at.days), "[2,3,4,5,6]");
+            // a phrase the daemon refused: said on its card, with the quick command it clashes with
+            link.briefsRefused = [
+                {
+                    "brief": "Brief",
+                    "phrase": "coupe le wifi",
+                    "clash": "wifi"
+                }
+            ];
+            wide.open("briefs", "briefPhrases");
+            wait(400);
+            verify(root.find(wide, i => i.text === "“coupe le wifi” is BMO's quick command wifi: not kept." && i.visible), "the refusal shows");
             wait(200);
             test.shot(wide, "w-briefs");
         }

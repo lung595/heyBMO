@@ -212,6 +212,18 @@ Column {
                                 section.change(card.index, b => b.command = text.trim())
                         }
                     }
+                    // what the daemon refused in the last change: it is one of BMO's quick commands
+                    Repeater {
+                        model: section.link.briefsRefused.filter(r => r.brief === card.brief.name)
+                        M3Text {
+                            required property var modelData
+                            width: parent.width
+                            text: "“" + modelData.phrase + "” is " + (modelData.clash === "a quick command" ? "one of BMO's quick commands" : "BMO's quick command " + modelData.clash) + ": not kept."
+                            role: M3E.type.bodySmall
+                            color: M3E.color.error
+                            wrapMode: Text.Wrap
+                        }
+                    }
                     SettingRow {
                         settingKey: "briefUnlock"
                         last: false
