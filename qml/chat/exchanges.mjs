@@ -33,6 +33,8 @@ export const TOPICS = {
     bmo_settings: ["settings", "settings"],
     memory: ["bookmark", "memory"],
     notes: ["sticky_note_2", "notes"],
+    web_search: ["travel_explore", "web"],
+    web_read: ["article", "web"],
 };
 
 // The live card a tool's subject shows

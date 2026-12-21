@@ -105,6 +105,7 @@ test('Always allow saves the kind before the tool hears yes; admin and destructi
     windows: 'off',
     notes: 'ask',
     music: 'ask',
+    web: 'off',
     allow: [],
   };
   assert.deepEqual(loadTrust(), set);
@@ -123,6 +124,7 @@ test('the approvals file: broken or hand-edited, only sane values come back', as
     windows: 'ask',
     notes: 'ask',
     music: 'ask',
+    web: 'off',
     allow: [],
   });
   saveTrust(

@@ -26,6 +26,7 @@ import { type Runner, stepError, sysError } from '../src/install/installer.ts';
 import { closure, plan, things, type View } from '../src/install/plan.ts';
 import { CHATTERBOX_FILES, NANO_FILES, shipTakes } from '../src/install/steps.ts';
 import { type Hardware, voiceDevice } from '../src/local/hardware.ts';
+import { IMAGE } from '../src/searxng.ts';
 import { startDaemon } from './fakes.ts';
 import { AMD, BASE, type Fake, fake, GPU, INTEL, NONE, ROOT, settle, tmp } from './install-fake.ts';
 
@@ -229,6 +230,25 @@ test("the plan's lines are what the user knows: Light voice, Dictation, PC tools
 
 const row = (s: InstallState, id: string) => s.rows.find((r) => r.id === id) ?? assert.fail(id);
 const roots = (f: Fake) => f.ran.filter((a) => a[0] === 'pkexec').map((a) => a.join(' '));
+
+test('web search: podman from the package manager, then the SearXNG image pulled by its digest; removed with podman rmi', async () => {
+  const f = await fake();
+  const s0 = await f.inst.state();
+  assert.equal(row(s0, 'searxng').status, 'missing');
+  assert.equal(row(s0, 'searxng').cap, 'web');
+  await f.inst.start(['searxng']);
+  const s = await settle(f);
+  // podman first, as root through the package manager, then the image as the user
+  assert.deepEqual(roots(f), ['pkexec dnf install -y podman']);
+  assert.deepEqual(f.ran.at(-1), ['podman', 'pull', IMAGE]);
+  assert.match(IMAGE, /@sha256:[0-9a-f]{64}$/);
+  assert.equal(row(s, 'podman').status, 'ok');
+  assert.equal(row(s, 'searxng').status, 'ok');
+  assert.equal(row(s, 'searxng').err, null);
+  await f.inst.remove(['searxng']);
+  assert.deepEqual(f.ran.at(-1), ['podman', 'rmi', '--force', IMAGE]);
+  assert.equal(row(await settle(f), 'searxng').status, 'missing');
+});
 
 test('dictation: the build tools as root first, then whisper.cpp built for the GPU, then its model', async () => {
   const f = await fake();

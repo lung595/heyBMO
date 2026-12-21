@@ -22,6 +22,7 @@ import type {
 } from '../../../shared/protocol.ts';
 import { download as fetchFile } from '../local/download.ts';
 import { voiceDevice } from '../local/hardware.ts';
+import { IMAGE } from '../searxng.ts';
 import {
   CLAUDE_SETUP,
   dependents,
@@ -146,6 +147,7 @@ const FEATURES: Record<string, { name: string; ids: string[] }> = {
   dictation: { name: 'Dictation', ids: ['whisper', 'wmodel'] },
   cohere: { name: 'Cohere Nano', ids: ['transcribe', 'cmodel'] },
   voice: { name: 'His voice', ids: ['piper'] },
+  web: { name: 'Web search', ids: ['podman', 'searxng'] },
 };
 const LOCK_RETRY_MS = 30000;
 const POWER_POLL_MS = 30000;
@@ -282,6 +284,8 @@ export class Installer {
         return existsSync(join(p.models, FILES.cohereModel.name));
       case 'engine':
         return this.engine.installed();
+      case 'searxng':
+        return pc.found.has(IMAGE);
       case 'expressive':
         return ['venv/bin/python', 'hf', 'fish/fish.wav', 'cache/hybrid-fish/done'].every((f) =>
           existsSync(join(p.expressive, f)),
@@ -588,7 +592,8 @@ export class Installer {
       this.sums.delete(id);
       // the Python packages are in the venvs now: uv's cache is not needed any more
       if (id === 'piper' || id === 'expressive') await rm(join(this.cache, 'uv'), { recursive: true, force: true });
-      if (!this.present(id, pc))
+      // an image is not a file: podman's store is read again
+      if (!this.present(id, id === 'searxng' ? await this.probe(true) : pc))
         this.errs.set(id, { kind: 'other', detail: 'It ran, but BMO still does not find it.' });
     } catch (e) {
       const err = stepError(e, signal);
@@ -665,6 +670,9 @@ export class Installer {
         return;
       case 'engine':
         return this.engine.remove();
+      case 'searxng':
+        await this.run(['podman', 'rmi', '--force', IMAGE], {});
+        return;
       case 'bmo':
         // the link only when it is BMO's (a file of the user's stays), and his frames
         if ((await lstat(bmoLink()).catch(() => null))?.isSymbolicLink()) await gone(bmoLink());
@@ -820,7 +828,10 @@ export class Installer {
 
   // a command bmo-pc did not find: the PC tool it belongs to, if any
   toolFor(program: string): string {
-    return ITEMS.find((i) => (i.cap === 'tools' || i.cap === 'music') && i.bins?.includes(program))?.id ?? '';
+    return (
+      ITEMS.find((i) => (i.cap === 'tools' || i.cap === 'music' || i.cap === 'web') && i.bins?.includes(program))?.id ??
+      ''
+    );
   }
 
   // ── Messages ──

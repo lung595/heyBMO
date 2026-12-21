@@ -7,7 +7,8 @@
 //     systemRead: system_info (allowed by default); clipboard (read and write it); notifications (read, send,
 //     do-not-disturb); windows (list, focus and move windows, screenshots); notes (the Obsidian vault: reads; its
 //     changes show a card whatever it says); music (play an album, a playlist, an artist or a song: play_music);
-//     these five ask by default
+//     these five ask by default; web (web_search and web_read: the query and the pages leave the PC), off by
+//     default
 //   allow: the commands the user always allows ("journalctl", "git status"), whatever the level but ask
 import { chmodSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -24,6 +25,7 @@ export const CATEGORIES = {
   windows: 'ask',
   notes: 'ask',
   music: 'ask',
+  web: 'off',
 } as const;
 export type Category = keyof typeof CATEGORIES;
 export const CATEGORY_KEYS = Object.keys(CATEGORIES) as Category[];

@@ -26,6 +26,7 @@ import {
   type Widget,
 } from '../../shared/protocol.ts';
 import { loadSkills } from '../../shared/skills.ts';
+import { CATEGORY_KEYS, loadTrust } from '../../shared/trust.ts';
 import { DidFilter, dropDid, inputOf, resultText, withActions } from './action-log.ts';
 import type { Approvals } from './approvals.ts';
 import { SESSION_GAP_MS } from './config.ts';
@@ -298,6 +299,32 @@ export class Conversation {
   }
 
   // The timeline, for /export
+  // web_read: the user wrote this address's host in their last message, so a local one may be read
+  typed(url: string): boolean {
+    let host = '';
+    try {
+      host = new URL(url).hostname.replace(/^\[|\]$/g, '').toLowerCase();
+    } catch {
+      return false;
+    }
+    const last = this.history.findLast((m) => m.role === 'user');
+    return !!host && !!last && last.text.toLowerCase().includes(host);
+  }
+
+  // Settings › Approvals as the brain last saw them: a category changed since is said with the next message, so a
+  // refusal earlier in the conversation ("the web is off") is not taken as still true.
+  // shortcut: forgotten when the daemon restarts (no note for the first message after), fine for a live change
+  private seenTrust: Record<string, string> | null = null;
+  private trustNote(): string {
+    const t = loadTrust();
+    const now: Record<string, string> = Object.fromEntries(CATEGORY_KEYS.map((c) => [c, t[c]]));
+    const was = this.seenTrust;
+    this.seenTrust = now;
+    const changed = was ? CATEGORY_KEYS.filter((c) => was[c] !== now[c]) : [];
+    if (!changed.length) return '';
+    return `(Settings › Approvals changed since the last message: ${changed.map((c) => `${c} is now ${now[c]}`).join(', ')}. What was said about them before no longer holds: call those tools again.)\n`;
+  }
+
   messages(): Message[] {
     return this.history;
   }
@@ -668,6 +695,7 @@ export class Conversation {
             text: withNow(
               (tookOver ? takeOver(tookOver) : '') +
                 (carry ? '' : this.quickNote(context)) +
+                this.trustNote() +
                 (this.folder ? folderNote(this.folder) : '') +
                 text +
                 (this.heyAsk ? `\n\n${HEY_NOTE}` : '') +

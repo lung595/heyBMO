@@ -5,6 +5,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## Unreleased
 
+### Added
+
+- **Web search, with its sources**: `web_search` asks BMO's own SearXNG, a podman container he starts on the first search (127.0.0.1 only, a new secret each start) and stops when he sleeps or quits, and gives the top 8 results; `web_read` reads a page's text with Readability, with no cookies, 2 MB of HTML at most and a 10 s limit, and never an address on this PC or the local network unless you typed it. Replies cite their sources as links. A new **Web** category in Settings › Approvals, off by default; podman and the search engine (~290 MB) are a new optional card in Settings › System › Dependencies, downloaded only when you click it.
+
 ## 0.10.0 - 2026-12-20
 
 ### Added

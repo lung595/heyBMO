@@ -36,6 +36,8 @@ const CATEGORY: Record<string, string> = {
   screenshot: 'windows',
   system_info: 'systemRead',
   notes: 'notes',
+  web_search: 'web',
+  web_read: 'web',
 };
 export const toolName = (n: string): string => n.replace(/^mcp__.+?__/, '');
 
