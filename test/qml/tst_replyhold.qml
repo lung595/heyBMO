@@ -34,6 +34,10 @@ Item {
         name: "ReplyHold"
         when: windowShown
 
+        function cleanup() {
+            screen.hold(0);
+        }
+
         function init() {
             daemon.handle(JSON.stringify({
                 type: "user",
@@ -71,6 +75,28 @@ Item {
             root.delta("Il pleut.");
             screen.hold(0);
             compare(reply.reply, "Je regarde. Il pleut.");
+        }
+
+        // another exchange opened during the hold shows its own words, not the held ones
+        function test_hold_stays_on_its_exchange() {
+            const reply = findChild(screen, "replyBody");
+            daemon.handle(JSON.stringify({
+                type: "done"
+            }));
+            daemon.handle(JSON.stringify({
+                type: "user",
+                text: "et demain ?",
+                at: 2
+            }));
+            const at = daemon.exchanges.length - 1;
+            daemon.selected = at;
+            root.delta("Demain : ");
+            screen.hold(5000);
+            root.delta("soleil.");
+            daemon.selected = at - 1;
+            compare(reply.reply, "Je regarde. ");
+            daemon.selected = at;
+            compare(reply.reply, "Demain : ");
         }
     }
 }
