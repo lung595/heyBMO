@@ -4,9 +4,9 @@ import QtQuick
 import "../common"
 
 // Settings › Briefs: the presets (shared/briefs.ts), each a card: its name, its sources on or off in their order, the
-// phrases and the short command that start it, Try it now, Duplicate and Delete. Every change goes to the daemon at
-// once, which checks it, saves it in ~/.config/heybmo/briefs.json and sends it back. The first unlock and a time
-// come next (Soon).
+// phrases and the short command that start it, the first unlock of the day and a time (the plugin starts those,
+// BriefTriggers.qml), Try it now, Duplicate and Delete. Every change goes to the daemon at once, which checks it,
+// saves it in ~/.config/heybmo/briefs.json and sends it back.
 Column {
     id: section
 
@@ -39,6 +39,16 @@ Column {
         const list = JSON.parse(JSON.stringify(section.briefs));
         f(list[i], list);
         link.setBriefs(list);
+    }
+    // an hour typed in a field: sent when it is one ("07:30"), else the field shows the saved one again
+    function hour(field, saved, set) {
+        const t = field.text.trim();
+        if (/^([01]\d|2[0-3]):[0-5]\d$/.test(t)) {
+            if (t !== saved)
+                set(t);
+        } else {
+            field.text = saved;
+        }
     }
     function fresh(name) {
         let n = 1;
@@ -202,6 +212,74 @@ Column {
                                 section.change(card.index, b => b.command = text.trim())
                         }
                     }
+                    SettingRow {
+                        settingKey: "briefUnlock"
+                        last: false
+                        trailing: Row {
+                            spacing: 12
+                            Field {
+                                id: afterField
+                                objectName: "briefUnlockAfter"
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: 96
+                                mono: true
+                                label: "After"
+                                placeholder: "06:00"
+                                text: card.brief.unlock?.after ?? "06:00"
+                                onAccepted: section.hour(afterField, card.brief.unlock?.after ?? "06:00", t => section.change(card.index, b => b.unlock.after = t))
+                                onActiveFocusChanged: if (!activeFocus)
+                                    section.hour(afterField, card.brief.unlock?.after ?? "06:00", t => section.change(card.index, b => b.unlock.after = t))
+                            }
+                            M3Switch {
+                                anchors.verticalCenter: parent.verticalCenter
+                                checked: card.brief.unlock?.on ?? false
+                                onToggled: on => section.change(card.index, b => b.unlock.on = on)
+                            }
+                        }
+                    }
+                    SettingRow {
+                        settingKey: "briefAt"
+                        first: false
+                        trailing: Row {
+                            spacing: 12
+                            Field {
+                                id: timeField
+                                objectName: "briefAtTime"
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: 96
+                                mono: true
+                                label: "At"
+                                placeholder: "07:30"
+                                text: card.brief.at?.time ?? "07:30"
+                                onAccepted: section.hour(timeField, card.brief.at?.time ?? "07:30", t => section.change(card.index, b => b.at.time = t))
+                                onActiveFocusChanged: if (!activeFocus)
+                                    section.hour(timeField, card.brief.at?.time ?? "07:30", t => section.change(card.index, b => b.at.time = t))
+                            }
+                            M3Switch {
+                                anchors.verticalCenter: parent.verticalCenter
+                                checked: card.brief.at?.on ?? false
+                                onToggled: on => section.change(card.index, b => b.at.on = on)
+                            }
+                        }
+                        // its days, Monday (1) first
+                        below: Flow {
+                            width: parent?.width ?? 0
+                            spacing: 8
+                            Repeater {
+                                model: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+                                FilterChip {
+                                    required property string modelData
+                                    required property int index
+                                    label: modelData
+                                    checked: (card.brief.at?.days ?? []).includes(index + 1)
+                                    onToggled: section.change(card.index, b => {
+                                        const d = b.at.days.filter(x => x !== index + 1);
+                                        b.at.days = checked ? d : d.concat([index + 1]).sort((x, y) => x - y);
+                                    })
+                                }
+                            }
+                        }
+                    }
                     Row {
                         spacing: 8
                         M3Button {
@@ -241,21 +319,6 @@ Column {
                 label: "New brief"
                 enabled: section.link.briefsKnown && section.briefs.length < 12
                 onClicked: section.link.setBriefs(section.briefs.concat([section.fresh("New brief")]))
-            }
-        }
-    }
-    Group {
-        title: "Automatic"
-        SettingRow {
-            settingKey: "briefUnlock"
-            trailing: M3Switch {
-                enabled: false
-            }
-        }
-        SettingRow {
-            settingKey: "briefAt"
-            trailing: M3Switch {
-                enabled: false
             }
         }
     }

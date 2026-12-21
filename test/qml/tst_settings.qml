@@ -233,6 +233,64 @@ Item {
             verify(!root.row(wide, "danceMusic").soon);
         }
 
+        function test_14_a_brief_starts_by_itself_on_the_first_unlock_or_at_a_time() {
+            const link = root.find(wide, i => i.setBriefs !== undefined && i.briefsKnown !== undefined);
+            link.briefs = [
+                {
+                    "id": "brief",
+                    "name": "Brief",
+                    "sources": [],
+                    "phrases": [],
+                    "command": "",
+                    "unlock": {
+                        "on": false,
+                        "after": "06:00"
+                    },
+                    "at": {
+                        "on": false,
+                        "time": "07:30",
+                        "days": [1, 2, 3, 4, 5]
+                    }
+                }
+            ];
+            link.briefsKnown = true;
+            wide.open("briefs");
+            wait(300);
+            const unlock = root.row(wide, "briefUnlock");
+            verify(!unlock.soon, "the first unlock is built");
+            verify(!root.find(unlock, i => i.text === "Soon" && i.visible), "no Soon badge");
+            const sw = root.find(unlock, i => i.checked !== undefined && i.toggled !== undefined);
+            verify(sw.enabled);
+            mouseClick(sw);
+            compare(link.briefs[0].unlock.on, true);
+            const after = root.named(unlock, "briefUnlockAfter");
+            after.text = "07:15";
+            after.accepted();
+            compare(link.briefs[0].unlock.after, "07:15");
+            // not an hour: the field goes back, nothing is sent
+            after.text = "7h";
+            after.accepted();
+            compare(link.briefs[0].unlock.after, "07:15");
+            compare(after.text, "07:15");
+
+            const at = root.row(wide, "briefAt");
+            verify(!at.soon, "a time is built");
+            wide.open("briefs", "briefAt");
+            wait(700);
+            mouseClick(root.find(at, i => i.checked !== undefined && i.toggled !== undefined && i.label === undefined));
+            compare(link.briefs[0].at.on, true);
+            const time = root.named(at, "briefAtTime");
+            time.text = "08:05";
+            time.accepted();
+            compare(link.briefs[0].at.time, "08:05");
+            // its days, Monday first: Saturday added, Monday taken out
+            mouseClick(root.find(at, i => i.label === "Sat"));
+            mouseClick(root.find(at, i => i.label === "Mon"));
+            compare(JSON.stringify(link.briefs[0].at.days), "[2,3,4,5,6]");
+            wait(200);
+            test.shot(wide, "w-briefs");
+        }
+
         function test_7_bmo_pops_out_in_the_island_and_back() {
             const stage = island.children.find(c => c.now !== undefined);
             // the earlier tests' changes popped him out: a click puts him back
