@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   asked,
+  blocks,
   changesOf,
   fromHistory,
   richText,
@@ -115,4 +116,50 @@ test('rich text: code becomes copy links, the rest is escaped', () => {
   assert.deepEqual(richText('```python3\nprint(1)\n```').codes, ['print(1)']);
   assert.deepEqual(richText('```c++\nint x;\n```').codes, ['int x;']);
   assert.deepEqual(richText('```Bash\nls\n```').codes, ['ls']);
+});
+
+test('rich text: markdown drawn, not shown (bold, italic, lists, headings), still escaped', () => {
+  const h = richText('**Oui**, il *pleut*.\n- un\n* deux\n1. trois\n## Titre <x>').html;
+  assert.match(h, /<b>Oui<\/b>, il <i>pleut<\/i>\./);
+  assert.match(h, /<br>• un<br>• deux<br>1\. trois<br><b>Titre &lt;x&gt;<\/b>/);
+  assert.doesNotMatch(h, /\*\*|^- |## /);
+  // a star in a word or a code stays as it is
+  assert.match(richText('2 * 3 * 4').html, /2 \* 3 \* 4/);
+  assert.deepEqual(richText('`a**b**`').codes, ['a**b**']);
+});
+
+test('rich text: web links open, their title shown instead of the long URL; only http and https', () => {
+  const h = richText(
+    'Voir [les notes](https://github.com/niri-wm/niri/releases?a=1&b=2) ou https://www.example.org/x/y.',
+  ).html;
+  assert.match(
+    h,
+    /<a href="https:\/\/github\.com\/niri-wm\/niri\/releases\?a=1&amp;b=2"><span style="[^"]*">les notes<\/span><\/a>/,
+  );
+  assert.match(h, /<a href="https:\/\/www\.example\.org\/x\/y"><span style="[^"]*">example\.org<\/span><\/a>\./);
+  assert.doesNotMatch(richText('[x](javascript:alert(1)) [y](file:///etc/passwd)').html, /href="(javascript|file)/);
+  assert.doesNotMatch(richText('[a"b](https://e.com/"onclick=x)').html, /"onclick/);
+});
+
+test('blocks: the Sources line becomes chips, one per site, out of the text', () => {
+  const reply =
+    'niri 26.04 apporte X.\n\n**Sources :** [Release 26.04](https://github.com/niri-wm/niri/releases/tag/v26.04), [Wiki](https://www.yalter.github.io/niri/), [Reddit](https://reddit.com/r/niri/x)';
+  const parts = blocks(reply, false);
+  assert.deepEqual(parts[0], { kind: 'text', text: 'niri 26.04 apporte X.' });
+  assert.deepEqual(parts[1], {
+    kind: 'sources',
+    items: [
+      { title: 'Release 26.04', site: 'github.com', url: 'https://github.com/niri-wm/niri/releases/tag/v26.04' },
+      { title: 'Wiki', site: 'yalter.github.io', url: 'https://www.yalter.github.io/niri/' },
+      { title: 'Reddit', site: 'reddit.com', url: 'https://reddit.com/r/niri/x' },
+    ],
+  });
+  // as a list under the word, and the same page twice kept once
+  const list = blocks('Texte.\nSources:\n- [A](https://a.com/1)\n- [A bis](https://a.com/1)\n- https://b.org/2', false);
+  assert.deepEqual(
+    (list[1] as { items: { site: string }[] }).items.map((i: { site: string }) => i.site),
+    ['a.com', 'b.org'],
+  );
+  // no Sources line: nothing changes
+  assert.equal(blocks('Juste [un lien](https://a.com).', false).length, 1);
 });

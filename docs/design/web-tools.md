@@ -155,6 +155,8 @@ page). Saved by the daemon in `~/.config/heybmo/briefs.json`.
   - the first unlock of the day after an hour (default 06:00);
   - a time of day (with the days of the week);
   - none (only from the chat's `/brief` menu).
+  - Default for the "brief" preset (the user's choice, 2026-12-21): its trigger phrases and `/brief`; the short
+    command, the first unlock and a time stay off until the user turns them on.
 - **Reuse, not a new path:** quick.ts's `RULES` are fixed regexes; a brief adds a rule built at load time from
   `briefs.json` (the command and each phrase, escaped, matched whole), whose action runs the preset. `/brief` joins
   `COMMANDS` in `qml/chat/slash.mjs`, its `CHOICES` the presets. A phrase that clashes with a built-in quick
