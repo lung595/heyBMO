@@ -83,9 +83,9 @@ Chosen by the user. The order: web search, DMS's weather, agenda and notificatio
 - [ ] Proton Mail through Proton Mail Bridge: read and summarise mails, draft a reply, send it after a card. After the web tools and the briefs.
 - [ ] Discord through its desktop notifications: read the messages, reply after a card.
 - [ ] SMS and phone calls through KDE Connect.
-- [ ] What came while you were away: a summary of the notifications you got, from DMS's notification history.
-- [ ] The agenda and the tasks DMS already keeps (khal or DankCalendar): read them; creating events comes later.
-- [ ] The weather DMS already fetches (its providers, its location), read through heyBMO's own IPC handler.
+- [x] What came while you were away: a summary of the notifications you got, from DMS's notification history.
+- [x] The agenda and the tasks DMS already keeps (khal or DankCalendar): read them, in their own Agenda category (ask by default); creating events comes later.
+- [x] The weather DMS already fetches (its providers, its location), read through heyBMO's own IPC handler.
 - [ ] Briefs: the weather, the agenda, the tasks, the notifications (the mails once they exist), built from the tools above, not their own engine (plan: [docs/design/web-tools.md](docs/design/web-tools.md)).
   - [ ] A Briefs page in the settings: presets ("Brief" first, more of your own), each source on or off and in your order, triggers (a command like `!b`, phrases, the first unlock of the day, a time, or none).
   - [ ] The triggers through the quick commands and `/brief`; an Island activity, the chat's card, `bmo brief`.

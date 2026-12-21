@@ -164,6 +164,7 @@ test('stdio: tools, safe calls, confirmation gate', async () => {
   try {
     const names = (await c.listTools()).tools.map((t) => t.name).sort();
     assert.deepEqual(names, [
+      'agenda',
       'audio_output',
       'bluetooth',
       'bmo_act',
@@ -194,6 +195,7 @@ test('stdio: tools, safe calls, confirmation gate', async () => {
       'show_widget',
       'system_info',
       'volume',
+      'weather',
       'web_read',
       'web_search',
       'wifi',
@@ -458,7 +460,7 @@ test('http: token and host checks, then a call', async () => {
     await c.connect(
       new StreamableHTTPClientTransport(new URL(url), { requestInit: { headers: { authorization: 'Bearer ' + tok } } }),
     );
-    assert.equal((await c.listTools()).tools.length, 34);
+    assert.equal((await c.listTools()).tools.length, 36);
     await c.close();
   } finally {
     srv.kill();
@@ -608,6 +610,7 @@ const every = (access: string) => ({
   windows: access,
   notes: access,
   web: access,
+  agenda: access,
   allow: [],
 });
 const calls: [string, Record<string, unknown>][] = [
@@ -623,6 +626,8 @@ const calls: [string, Record<string, unknown>][] = [
   ['system_info', { parts: ['os'] }],
   ['web_search', { query: 'niri' }],
   ['web_read', { url: 'https://example.com/' }],
+  ['weather', {}],
+  ['agenda', {}],
 ];
 
 test('a category off: every tool of it refuses and says so, nothing runs', async () => {

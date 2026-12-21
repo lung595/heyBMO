@@ -16,7 +16,8 @@ export const historyFile = () =>
 type Note = { appName?: string; summary?: string; body?: string; timestamp?: number };
 
 // do-not-disturb, then one line per notification: local time, app, title — text
-export async function recent(n: number): Promise<Run> {
+// hours: only those of the last hours (what came while the user was away)
+export async function recent(n: number, hours?: number): Promise<Run> {
   const dnd = await run('dms', ['ipc', 'call', 'notifications', 'getDoNotDisturb']);
   let list: Note[];
   try {
@@ -27,6 +28,7 @@ export async function recent(n: number): Promise<Run> {
   }
   const lines = list
     .filter((x) => x && typeof x === 'object')
+    .filter((x) => !hours || (Number(x.timestamp) || 0) >= Date.now() - hours * 3600_000)
     .sort((a, b) => (Number(b.timestamp) || 0) - (Number(a.timestamp) || 0))
     .slice(0, n)
     .map((x) => {
@@ -38,7 +40,7 @@ export async function recent(n: number): Promise<Run> {
     code: 0,
     out: [
       `do not disturb: ${dnd.out.trim() === 'true' ? 'on' : 'off'}`,
-      ...(lines.length ? lines : ['no notification']),
+      ...(lines.length ? lines : [hours ? `no notification in the last ${hours} h` : 'no notification']),
     ].join('\n'),
   };
 }
@@ -53,6 +55,12 @@ export function registerNotifications(s: McpServer): void {
       inputSchema: {
         action: z.enum(['read', 'send', 'dnd']),
         count: z.number().int().min(1).max(50).optional().describe('read: how many, newest first (10 by default)'),
+        hours: z
+          .number()
+          .min(1)
+          .max(168)
+          .optional()
+          .describe('read: only those of the last hours, for "what came while I was away" (with count 50)'),
         title: z.string().optional().describe('send: the title'),
         body: z.string().optional().describe('send: the text under it'),
         on: z.boolean().optional().describe('dnd: true turns do-not-disturb on, false off'),
@@ -65,7 +73,7 @@ export function registerNotifications(s: McpServer): void {
           .describe('dnd on: for how long; omit for until turned off'),
       },
     },
-    async ({ action, count, title, body, on, minutes }) => {
+    async ({ action, count, hours, title, body, on, minutes }) => {
       if (action === 'read') {
         const n = count ?? 10;
         return withAccess(
@@ -73,9 +81,9 @@ export function registerNotifications(s: McpServer): void {
           {
             ask: 'Bmo wants to read your notifications',
             ran: 'Bmo read your notifications',
-            detail: `read the last ${n} notifications`,
+            detail: `read the last ${n} notifications${hours ? ` of the last ${hours} h` : ''}`,
           },
-          () => recent(n),
+          () => recent(n, hours),
         );
       }
       if (action === 'send') {
