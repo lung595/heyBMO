@@ -101,6 +101,10 @@ Item {
         engine: settings.dictationEngine || "whisper"
         onChatAsked: root.show()
     }
+    // the briefs that start by themselves: the first unlock of the day, a time (Settings › Briefs)
+    BriefTriggers {
+        start: name => voiceKeys.brief(name)
+    }
 
     // Whether his pill shows in the closed Island: he speaks, or did a moment ago
     Voiced {

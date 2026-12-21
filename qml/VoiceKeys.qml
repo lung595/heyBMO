@@ -63,6 +63,30 @@ Item {
             pending = start;
         return "listening";
     }
+    // a brief started by itself (BriefTriggers): "/brief <name>" sent as the chat does, his activity "Brief" until the
+    // reply, which opens the chat; false while a round of the keys is on
+    function brief(name) {
+        if (recording || writing || waiting)
+            return false;
+        const m = {
+            "type": "say",
+            "text": "/brief " + name
+        };
+        waiting = true;
+        show("bmo", "Brief", name, "wiggle", {
+            "actions": [
+                {
+                    "id": "open",
+                    "label": "Open"
+                }
+            ]
+        });
+        if (!daemon.active)
+            daemon.active = true;
+        if (!send(m))
+            pending = m;
+        return true;
+    }
     function cancel() {
         send({
             "type": "listen",
