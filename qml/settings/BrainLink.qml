@@ -77,6 +77,8 @@ Item {
     // Settings › Briefs (shared/briefs.ts), as the daemon saved them; known once it said so
     property var briefs: []
     property bool briefsKnown: false
+    // the phrases the daemon took out of the last change, each a quick command ({ brief, phrase, clash })
+    property var briefsRefused: []
     // Settings › Local AI (shared/protocol.ts LocalState): llama.cpp, the models, the picks for this PC; null until the
     // daemon answers a status
     property var local: null
@@ -249,6 +251,8 @@ Item {
         } else if (ev.type === "briefs") {
             briefs = ev.briefs ?? [];
             briefsKnown = true;
+            if (ev.refused !== undefined)
+                briefsRefused = ev.refused;
         } else if (ev.type === "trust") {
             trustLevel = ev.level ?? "readonly";
             const a = Object.assign({}, access);

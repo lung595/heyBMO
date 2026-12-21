@@ -89,7 +89,7 @@ Chosen by the user. The order: web search, DMS's weather, agenda and notificatio
 - [ ] Briefs: the weather, the agenda, the tasks, the notifications (the mails once they exist), built from the tools above, not their own engine (plan: [docs/design/web-tools.md](docs/design/web-tools.md)).
   - [x] A Briefs page in the settings: presets ("Brief" first, more of your own), each source on or off and in your order, its phrases and a short command like `!b`, Try it now.
   - [x] Phrases, the short command and `/brief [name]` start one before the quick commands; `bmo brief [name]` in the terminal.
-  - [ ] Automatic: the first unlock of the day, a time on some days (the plugin, since the daemon sleeps); an Island activity and the chat's card; a phrase that clashes with a quick command refused on the page.
+  - [x] Automatic: the first unlock of the day, a time on some days (the plugin, since the daemon sleeps); an Island activity and the chat's card; a phrase that clashes with a quick command refused on the page.
   - [ ] The mails in the brief, once they exist.
 - [ ] Tidying files (Downloads first), each move on a card.
 - [x] A check for system updates, with the "T'es en manque hein !" gag (only with BMO in view); updating also updates the DMS plugins, never one with local changes.

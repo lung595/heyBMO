@@ -3,7 +3,7 @@
 // `heybmo` command) and the MCP server's tools (mcp/src) say to each other. QML cannot import this file:
 // qml/chat/Client.qml follows it by hand, so a change here goes there too.
 
-import type { Brief } from './briefs.ts';
+import type { Brief, Refused } from './briefs.ts';
 import type { Check, Fn, ShortcutState } from './shortcut.ts';
 import type { Access, Category, Trust, TrustLevel } from './trust.ts';
 
@@ -723,8 +723,8 @@ export type ServerEvent =
   | { type: 'answered'; id: string }
   // Settings › Approvals as saved (on connect and at each change): the level, the categories, the always-allowed kinds
   | ({ type: 'trust' } & Trust)
-  // Settings › Briefs as saved
-  | { type: 'briefs'; briefs: Brief[] }
+  // Settings › Briefs as saved; after a change, the phrases taken out as quick commands (daemon/src/brief.ts)
+  | { type: 'briefs'; briefs: Brief[]; refused?: Refused[] }
   // each change to a command of this turn, and what it prints as it prints
   | { type: 'cmd'; cmd: Omit<Cmd, 'out'> }
   | { type: 'out'; id: string; text: string }

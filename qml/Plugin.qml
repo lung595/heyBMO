@@ -101,6 +101,11 @@ Item {
         engine: settings.dictationEngine || "whisper"
         onChatAsked: root.show()
     }
+    // the briefs that start by themselves: the first unlock of the day, a time (Settings › Briefs)
+    BriefTriggers {
+        id: briefTriggers
+        start: name => voiceKeys.brief(name)
+    }
 
     // Whether his pill shows in the closed Island: he speaks, or did a moment ago
     Voiced {
@@ -818,6 +823,15 @@ Item {
         // dms ipc call heybmo mini state | react:notify|music|reminder|reply | think:on|off | sleep:on|off|auto |
         // standby | hover:on|off | seen | snap:<dir> | style:smooth|pixel | island:on|off | side:left|right |
         // screens:all|active | pick:x,y[,1]|off | drop:x,y[,screen] (his window opens there): BMO in the bar and the
+        // dms ipc call heybmo briefs: what the automatic briefs see (for tests), as JSON
+        function briefs(): string {
+            return JSON.stringify({
+                "briefs": briefTriggers.briefs,
+                "ran": briefTriggers.ran,
+                "quiet": briefTriggers.quiet(),
+                "locked": briefTriggers.locked
+            });
+        }
         // Island, for tests (his state as JSON)
         function mini(cmd: string): string {
             return root.miniCommand(cmd);

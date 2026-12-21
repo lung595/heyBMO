@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { defaultBriefs, loadBriefs, matchBrief, saveBriefs } from '../../shared/briefs.ts';
-import { gather } from '../src/brief.ts';
+import { checkBriefs, gather } from '../src/brief.ts';
 
 test('the shipped brief: its phrases and /brief start it, whole, any case and end punctuation; nothing else does', () => {
   const b = defaultBriefs();
@@ -104,4 +104,30 @@ test('gather: the notifications since the last brief, 12 h the first time', asyn
   assert.deepEqual(args, { action: 'read', count: 30, hours: 12 });
   await gather(b, call, { asked: '/brief', since: 0, now: 3 * 3600_000 + 1, budget: 100 });
   assert.equal(args.hours, 4);
+});
+
+test('a phrase or a command that is already a quick command is refused, with the quick command it clashes with', async () => {
+  const mine = {
+    ...defaultBriefs()[0],
+    phrases: ['quoi de neuf', 'coupe le wifi', 'Pause le minuteur'],
+    command: 'monte le son',
+  };
+  const { kept, refused } = await checkBriefs([mine, { name: '' }]);
+  assert.deepEqual(
+    kept.map((b) => [b.name, b.phrases, b.command]),
+    [['Brief', ['quoi de neuf'], '']],
+  );
+  assert.deepEqual(
+    refused.map((r) => [r.brief, r.phrase]),
+    [
+      ['Brief', 'coupe le wifi'],
+      ['Brief', 'Pause le minuteur'],
+      ['Brief', 'monte le son'],
+    ],
+  );
+  // what it clashes with, said as BMO knows it: its tool, or what the order does
+  assert.equal(refused[0].clash, 'wifi');
+  // no timer plugin here: the order stops before any call, and is still refused
+  assert.equal(refused[1].clash, 'a quick command');
+  assert.equal(refused[2].clash, 'volume');
 });

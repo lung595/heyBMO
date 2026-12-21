@@ -1,8 +1,47 @@
 // A brief's turn: the daemon calls its sources at once, through the same bmo-pc tools and the same gate as a model
 // would (an access category off refuses, one on ask shows its card), each within a budget, then hands what came back
 // to the brain, which writes one short brief from it.
-import type { Brief, BriefSource } from '../../shared/briefs.ts';
-import type { Call } from './quick.ts';
+import { type Brief, type BriefSource, cleanBrief, type Refused } from '../../shared/briefs.ts';
+import { type Call, matchQuick } from './quick.ts';
+
+// clash names the quick command as BMO knows it: what its order does when it says so (why), else the tool it calls first
+async function clashOf(text: string): Promise<string | null> {
+  const q = matchQuick(text, 'en', () => 0);
+  if (!q) return null;
+  // a dry run: its first call stops it, so nothing runs
+  const first = { tool: '', why: '' };
+  await q
+    .run(async (tool, args) => {
+      first.tool = tool;
+      first.why = typeof args.why === 'string' ? args.why : '';
+      throw new Error('dry run');
+    })
+    .catch(() => null);
+  return first.why || first.tool || 'a quick command';
+}
+
+// The list the page sent, each value checked (cleanBrief), the first of an id kept, and every phrase or command that
+// clashes with a quick command taken out and said in refused
+export async function checkBriefs(raw: unknown[]): Promise<{ kept: Brief[]; refused: Refused[] }> {
+  const list = raw.slice(0, 12).map(cleanBrief);
+  const kept = list.filter((b, i): b is Brief => !!b && list.findIndex((x) => x?.id === b.id) === i);
+  const refused: Refused[] = [];
+  for (const b of kept) {
+    const phrases: string[] = [];
+    for (const p of b.phrases) {
+      const clash = await clashOf(p);
+      if (clash) refused.push({ brief: b.name, phrase: p, clash });
+      else phrases.push(p);
+    }
+    b.phrases = phrases;
+    const clash = b.command ? await clashOf(b.command) : null;
+    if (clash) {
+      refused.push({ brief: b.name, phrase: b.command, clash });
+      b.command = '';
+    }
+  }
+  return { kept, refused };
+}
 
 const TITLES: Record<BriefSource, string> = { weather: 'Weather', agenda: 'Agenda', notifications: 'Notifications' };
 

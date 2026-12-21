@@ -7,6 +7,10 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { savePrivate } from './trust.ts';
 
+// A phrase or command that is one of BMO's own quick commands (daemon/src/quick.ts), refused: the brief would take it
+// over. clash: that command (daemon/src/brief.ts checkBriefs)
+export type Refused = { brief: string; phrase: string; clash: string };
+
 export const BRIEF_SOURCES = ['weather', 'agenda', 'notifications'] as const;
 export type BriefSource = (typeof BRIEF_SOURCES)[number];
 export type Brief = {
