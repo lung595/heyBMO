@@ -57,10 +57,10 @@ Item {
         blockLoading: true
         printErrors: false
         watchChanges: true
-        onFileChanged: {
-            reload();
-            triggers.read();
-        }
+        // reload() reads again in the background: the list is read once it has
+        onFileChanged: reload()
+        onLoaded: triggers.read()
+        onLoadFailed: triggers.briefs = []
     }
     FileView {
         id: ranFile
