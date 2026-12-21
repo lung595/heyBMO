@@ -7,7 +7,7 @@ import qs.Widgets
 import "../common"
 
 // Settings › Approvals: what BMO may do without a card. The trust level, the access categories (system info,
-// clipboard, notifications, windows and screenshots, Obsidian notes, music: off, ask or allowed) and the kinds of commands always allowed
+// clipboard, notifications, windows and screenshots, Obsidian notes, music, the web: off, ask or allowed) and the kinds of commands always allowed
 // from a card. They live in the daemon (~/.config/heybmo/approvals.json),
 // which the PC tools read at every call. Admin and private places always ask, whatever is set here.
 Column {
@@ -49,6 +49,11 @@ Column {
             "key": "music",
             "name": "Music",
             "text": "Play an album, a playlist, an artist or a song you ask for: in your default player when it can search (Dux Music), Feishin (its remote control), your music folder, YouTube Music or a Spotify link. Searching never asks."
+        },
+        {
+            "key": "web",
+            "name": "Web",
+            "text": "Search the web with BMO's own search engine (SearXNG, run on this PC while he is awake) and read pages, with no cookies. What you search goes to the search engines, and the sites see this PC's address. Off by default. Addresses on your local network are read only when you typed them."
         }
     ]
     readonly property int levelIndex: Math.max(0, levels.indexOf(link.trustLevel))

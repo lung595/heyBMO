@@ -32,6 +32,7 @@ import { showNames } from './names.ts';
 import { Brains } from './providers/hub.ts';
 import { isProvider } from './providers/registry.ts';
 import { direct, movePending, SANDS } from './quick.ts';
+import { IMAGE, imageHere, MISSING_IMAGE, MISSING_PODMAN, Searxng } from './searxng.ts';
 import { AUTO_FREE_MB, EXPRESSIVE, EXPRESSIVE_WORKER, expressiveEnv, machine, Speaker, voiceReady } from './speech.ts';
 import { TempoCache } from './tempo-cache.ts';
 import { dictationEngine, dictationReady } from './voice.ts';
@@ -111,6 +112,8 @@ export async function serve(): Promise<void> {
     touch();
   };
   const approvals = new Approvals(broadcast);
+  // web_search's engine: started on the first search, stopped when BMO sleeps or quits
+  const searxng = new Searxng({ dir: process.env.XDG_RUNTIME_DIR || CACHE_DIR });
   const dictionary = new Dictionary(broadcast);
   // a voice key's words: a dictated message to BMO (Voice › Dictation says the reply), or pasted where the cursor is
   const dictation = new Dictation(broadcast, dictionary, async (to, text) => {
@@ -157,12 +160,19 @@ export async function serve(): Promise<void> {
     data: DATA_DIR,
     cache: CACHE_DIR,
     root: join(import.meta.dirname, '../..'),
-    probe: () =>
-      probe({
-        names: [...names, 'pkexec', 'uv', '/usr/include/vulkan/vulkan.h'],
-        dataDir: DATA_DIR,
-        hardware: () => brains.local.hardware(),
-      }),
+    probe: async () => {
+      const [pc, image] = await Promise.all([
+        probe({
+          names: [...names, 'pkexec', 'uv', '/usr/include/vulkan/vulkan.h'],
+          dataDir: DATA_DIR,
+          hardware: () => brains.local.hardware(),
+        }),
+        imageHere(),
+      ]);
+      // web search's engine is an image in podman's store, not a file: the row reads it from here
+      if (image) pc.found.add(IMAGE);
+      return pc;
+    },
     power: () => power(),
     engine: brains.local.installHooks(),
     // the first run gives BMO his shortcut, Super+Shift+B, unless niri has a heybmo.kdl already
@@ -301,6 +311,16 @@ export async function serve(): Promise<void> {
         break;
       case 'new':
         conversation.startNew();
+        break;
+      case 'searxng':
+        searxng.url().then((r) => {
+          writeLine(from, { type: 'searxng', id: String(m.id), ...r });
+          // podman or the image is missing: the chat offers them, the user installs with a click
+          if ('error' in r && (r.error === MISSING_PODMAN || r.error === MISSING_IMAGE)) offer('web');
+        });
+        break;
+      case 'typed':
+        writeLine(from, { type: 'typed', id: String(m.id), yes: conversation.typed(String(m.url)) });
         break;
       case 'export': {
         const messages = conversation.messages();
@@ -481,7 +501,7 @@ export async function serve(): Promise<void> {
     installer.close();
     // closing the server removes its socket: a spare daemon whose path another one took leaves that one's alone
     if (statSync(SOCKET_PATH, { throwIfNoEntry: false })?.ino === mine) server.close();
-    conversation.close().finally(() => process.exit(0));
+    Promise.allSettled([conversation.close(), searxng.stop()]).finally(() => process.exit(0));
   }
   process.on('SIGTERM', quit).on('SIGINT', quit);
   // a crash leaves its trace in the log, not its message (log.ts); it still ends the daemon

@@ -34,7 +34,8 @@ Item {
             "notifications": "ask",
             "windows": "ask",
             "notes": "ask",
-            "music": "ask"
+            "music": "ask",
+            "web": "off"
         })
     property var allowed: []
     // the values above are placeholders until the daemon's first trust event

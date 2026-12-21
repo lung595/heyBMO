@@ -1,6 +1,6 @@
 # Roadmap
 
-Ideas, not promises, and no dates. The sections come in this order, each one built, tested and reviewed before the next. Bmo uses the network only to reach the brain you picked (none with a local model), the model lists and models.dev's prices, and only when you call it.
+Ideas, not promises, and no dates. The sections come in this order, each one built, tested and reviewed before the next. Bmo uses the network only to reach the brain you picked (none with a local model), the model lists and models.dev's prices, and only when you call it; and, only when you turn Web on, the search engines his own SearXNG asks and the pages a web tool reads, each shown as a source.
 
 ## Design
 
@@ -94,9 +94,9 @@ Chosen by the user. The order: web search, DMS's weather, agenda and notificatio
 - [ ] Explaining a screenshot of a window or of an error.
 - [ ] Home Assistant for the smart home, once there is hardware to drive.
 - [ ] Web search, with its sources (plan and measurements: [docs/design/web-tools.md](docs/design/web-tools.md)). First in line.
-  - [ ] A "web" access category in Settings › Approvals, off by default; every call shows its source.
-  - [ ] `web_search` through BMO's own SearXNG: a podman container started on the first search and stopped when he sleeps; podman and its image in Dependencies.
-  - [ ] `web_read`: a page's clean text (Readability), no cookies, no LAN addresses unless you typed them.
+  - [x] A "web" access category in Settings › Approvals, off by default; every call shows its source.
+  - [x] `web_search` through BMO's own SearXNG: a podman container started on the first search and stopped when he sleeps; podman and its image in Dependencies.
+  - [x] `web_read`: a page's clean text (Readability), no cookies, no LAN addresses unless you typed them.
 - [ ] Mini games in the Island.
 - [ ] Translation, spoken and written.
 

@@ -253,7 +253,7 @@ export type LocalState = {
 
 // ── The installer (daemon/src/install/) ──
 
-export type InstallCap = 'voice' | 'dictation' | 'tools' | 'music' | 'local' | 'core';
+export type InstallCap = 'voice' | 'dictation' | 'tools' | 'music' | 'web' | 'local' | 'core';
 // an item as it is: there, missing, waiting in the queue (wait: for what it needs), running, stopped with its
 // download kept (paused), failed, waiting for the charger (sched), or not for this PC (na, with why)
 export type InstallStatus = 'ok' | 'missing' | 'queued' | 'wait' | 'running' | 'paused' | 'failed' | 'sched' | 'na';
@@ -463,6 +463,10 @@ export type ClientMessage =
   | { type: 'delete'; at: number }
   // the chat's /new: the next message starts a new conversation; the timeline stays
   | { type: 'new' }
+  // web_search: the URL of BMO's own SearXNG, started if it is not running (the daemon answers `searxng`)
+  | { type: 'searxng'; id: string }
+  // web_read: did the user type this address in their last message (a local one is read only then; `typed`)
+  | { type: 'typed'; id: string; url: string }
   // copy the timeline to the clipboard as text (/export); the daemon answers this client with `exported`
   | { type: 'export' }
   // another brain, speed or reply language: the next message resumes the conversation with it (during a reply,
@@ -671,6 +675,9 @@ export type ServerEvent =
   | { type: 'deleted'; at: number; busy: boolean }
   // the answer to `export`: how many messages were copied, or why not
   | { type: 'exported'; count: number; error?: string }
+  // the answers to web_search's and web_read's questions (searxng, typed): the engine's URL or why there is none
+  | { type: 'searxng'; id: string; url?: string; error?: string }
+  | { type: 'typed'; id: string; yes: boolean }
   // his voice: speaking or not, and each sentence's mouth shapes as it plays. at: when its sound starts (ms since
   // the epoch, the daemon's clock, which is the chat's); shapes: [ms from at, shape, how wide it opens (0 to 1; fully when left out)];
   // len: its length in ms; mood: the sentence's, which his mouth plays while it talks

@@ -140,6 +140,7 @@ const NAMES: Record<Category, string> = {
   windows: 'windows and screenshots',
   notes: 'the Obsidian notes',
   music: 'music playback',
+  web: 'the web',
 };
 
 // The answer when the user turned a category off, null when it is on

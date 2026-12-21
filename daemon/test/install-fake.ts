@@ -107,6 +107,9 @@ export async function fake(o: { found?: string[]; hw?: Hardware; data?: string }
       if (r.code === 0 && argv[2] === 'remove') for (const b of ['playerctl']) f.found.delete(b);
       return r;
     }
+    // podman's store: an image pulled is found, one removed is not
+    if (argv[0] === 'podman' && argv[1] === 'pull') f.found.add(argv[2]);
+    if (argv[0] === 'podman' && argv[1] === 'rmi') f.found.delete(argv.at(-1) ?? '');
     if (argv[1] === 'venv') await touch(join(argv.at(-1) ?? '', 'bin', 'python'));
     if (argv[0] === 'git') await mkdir(join(argv.at(-1) ?? '', '.git'), { recursive: true });
     if (argv[0] === 'cmake' && argv[1] === '--build') {

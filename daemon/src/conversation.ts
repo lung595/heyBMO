@@ -298,6 +298,18 @@ export class Conversation {
   }
 
   // The timeline, for /export
+  // web_read: the user wrote this address's host in their last message, so a local one may be read
+  typed(url: string): boolean {
+    let host = '';
+    try {
+      host = new URL(url).hostname.replace(/^\[|\]$/g, '').toLowerCase();
+    } catch {
+      return false;
+    }
+    const last = this.history.findLast((m) => m.role === 'user');
+    return !!host && !!last && last.text.toLowerCase().includes(host);
+  }
+
   messages(): Message[] {
     return this.history;
   }

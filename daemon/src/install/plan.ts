@@ -86,6 +86,7 @@ const THINGS: { id: string; name: string; ids?: string[]; cap?: string; big?: bo
   { id: 'cohere', name: 'Cohere Nano', ids: ['transcribe', 'cmodel'], big: true },
   { id: 'tools', name: 'PC tools', cap: 'tools' },
   { id: 'music', name: 'Music', cap: 'music' },
+  { id: 'web', name: 'Web search', cap: 'web' },
   { id: 'engine', name: 'Local AI engine', ids: ['engine'] },
   { id: 'core', name: 'Basics', cap: 'core' },
   { id: 'expressive', name: 'Expressive voice', ids: ['expressive'], big: true },

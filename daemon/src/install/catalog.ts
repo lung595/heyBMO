@@ -6,7 +6,7 @@
 import type { VoiceDevice } from '../../../shared/protocol.ts';
 import { type Hardware, voiceDevice } from '../local/hardware.ts';
 
-export type Cap = 'voice' | 'dictation' | 'tools' | 'music' | 'local' | 'core';
+export type Cap = 'voice' | 'dictation' | 'tools' | 'music' | 'web' | 'local' | 'core';
 export type Kind = 'sys' | 'user' | 'ext';
 // The package managers BMO runs, in the order the probe looks for them: the first one found is the system's
 export const MANAGERS = ['dnf', 'zypper', 'pacman', 'apt-get'] as const;
@@ -195,6 +195,32 @@ export const ITEMS: Item[] = [
       'play from YouTube Music',
     ),
     cap: 'music',
+  },
+  // Web search (optional, never in Install all): podman, then BMO's own SearXNG image (daemon/src/searxng.ts),
+  // pulled only from its row
+  {
+    ...tool(
+      'podman',
+      'Containers',
+      'podman',
+      'podman',
+      'Runs BMO’s own search engine while he is awake',
+      'search the web',
+    ),
+    cap: 'web',
+  },
+  {
+    id: 'searxng',
+    cap: 'web',
+    kind: 'user',
+    name: 'Search engine',
+    mono: 'SearXNG 2026.12.20',
+    use: 'BMO’s own SearXNG, run on this PC (127.0.0.1 only) when he searches, stopped when he sleeps.',
+    needs: ['podman'],
+    dl: 104,
+    disk: 290,
+    secs: 40,
+    version: '2026.12.20',
   },
   {
     id: 'engine',

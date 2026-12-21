@@ -14,6 +14,7 @@ import { registerSettings } from './tools/settings.ts';
 import { registerShell } from './tools/shell.ts';
 import { registerSkills } from './tools/skills.ts';
 import { registerSystem } from './tools/system.ts';
+import { registerWeb } from './tools/web.ts';
 import { registerWindows } from './tools/windows.ts';
 
 export function buildServer(): McpServer {
@@ -33,5 +34,6 @@ export function buildServer(): McpServer {
   registerNotifications(s);
   registerWindows(s);
   registerNotes(s);
+  registerWeb(s);
   return s;
 }

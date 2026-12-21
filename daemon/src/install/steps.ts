@@ -11,6 +11,7 @@ import { join } from 'node:path';
 import type { InstallErrorKind, VoiceDevice } from '../../../shared/protocol.ts';
 import { unpack } from '../local/engine.ts';
 import { type Hardware, voiceDevice } from '../local/hardware.ts';
+import { IMAGE } from '../searxng.ts';
 import { FILES, type Pinned } from './catalog.ts';
 import { cudaEnv, neoEnv, prefill } from './prefill.ts';
 
@@ -297,6 +298,14 @@ async function bmo(c: Ctx): Promise<void> {
   await c.run([process.execPath, join(c.root, 'daemon', 'src', 'term', 'main.ts'), '--frames']);
 }
 
+// BMO's search engine: the pinned image, by its digest (podman checks it)
+async function searxng(c: Ctx): Promise<void> {
+  c.progress(0, 'Downloading the search engine');
+  // podman's lines ("Copying blob 3 of 7"): a rough bar
+  let blobs = 0;
+  await c.run(['podman', 'pull', IMAGE], { pct: (l) => (/^Copying blob/.test(l) ? Math.min(90, ++blobs * 12) : null) });
+}
+
 export const STEPS: Record<string, (c: Ctx) => Promise<void>> = {
   uv,
   piper,
@@ -306,4 +315,5 @@ export const STEPS: Record<string, (c: Ctx) => Promise<void>> = {
   cmodel,
   expressive,
   bmo,
+  searxng,
 };

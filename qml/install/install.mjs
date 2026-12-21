@@ -3,7 +3,7 @@
 // status and its way out, a failure in plain words, the first run's steps and what they start. Pure: node tests it
 // (test/qml/install.test.ts).
 
-// The six cards, in the order the page shows them (layout A, by what BMO can do); optional: never in the summary
+// The seven cards, in the order the page shows them (layout A, by what BMO can do); optional: never in the summary
 // nor in Install all, each row installed on its own
 export const CAPS = [
     {
@@ -34,6 +34,14 @@ export const CAPS = [
         optional: true,
         with: "BMO plays your music folder and YouTube Music when you ask. Your player, Feishin and Spotify need nothing here.",
         without: "BMO plays music in your player, Feishin or Spotify only.",
+    },
+    {
+        id: "web",
+        name: "Web search",
+        icon: "travel_explore",
+        optional: true,
+        with: "BMO searches the web with his own search engine, run on this PC only while he is awake.",
+        without: "BMO cannot search the web.",
     },
     {
         id: "local",
@@ -153,6 +161,12 @@ function sentence(cap, mine, counted) {
         return here === counted.length
             ? "BMO can play your music folder and YouTube Music."
             : here + " of " + counted.length + " music tools are here.";
+    if (cap === "web")
+        return ok("podman") && ok("searxng")
+            ? "BMO can search the web (turn Web on in Approvals)."
+            : ok("podman")
+              ? "Podman is here; the search engine is not downloaded yet."
+              : "Web search needs podman and its search engine.";
     if (cap === "local")
         return ok("engine")
             ? "llama.cpp is here. Its models are in Local AI."

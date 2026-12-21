@@ -6,7 +6,7 @@
     "useIgnoreFile": true
   },
   "files": {
-    "includes": ["**", "!docs", "!assets/voice", "!skills"]
+    "includes": ["**", "!docs", "!assets/voice", "!skills", "!mcp/test/fixtures"]
   },
   "formatter": {
     "enabled": true,
