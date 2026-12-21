@@ -24,6 +24,7 @@ Ideas, not promises, and no dates. The sections come in this order, each one bui
 - [x] Skateboarding: the board rolls in, BMO jumps on and does a trick on the spot when asked (ollie, kickflip, heelflip, shove-it, 360 flip, 180, manual, pivot) or a combo, and bails now and then (1 in 6).
 - [x] A dance when music plays: MPRIS says what plays (no listening for that), the beat of each song is heard once (about 6 s, on AC only) and kept; nine moves from the show's clip in sets of 8 or 16 beats, mirrored, front or three-quarters, with the song's energy; a video gets him sitting with its thumbnail on his screen, a new song shows its cover. A living GROOVE! panel in Spider-Verse.
 - [ ] Breakdance: toprock, footwork, freezes and power moves, once his moves are realistic and nothing morphs any more (the continuity and realism work comes first).
+- [ ] Weather scenes: asked, or in a brief, BMO acts the weather out (rain and his umbrella, sun, snow, wind, storm, fog), on the big face, with a sign in the bar and the Island; Smooth and Spider-Verse.
 - [ ] Idle life: sleep and reactions to notifications are in the bar; tired when the battery runs low, more so under the critical threshold, is not yet.
 - [ ] Battery swap: when you plug in the charger under the DMS low-battery threshold, Bmo changes its batteries. New ones drop from the top, it opens the hatch on its back, throws the old ones away, powers off, reboots and smiles.
   - [x] The scene, version 2, rated 8/10: 10 s at 60 fps on the show's staging, ending with Bmo falling on his back onto the new batteries. Play it with `dms ipc call heybmo swap`.
@@ -76,26 +77,25 @@ Ideas, not promises, and no dates. The sections come in this order, each one bui
 
 ## His assistant work
 
-Chosen by the user, in this order. Every action that sends or changes something shows a card first.
+Chosen by the user. The order: web search, DMS's weather, agenda and notifications, the briefs, the weather scenes, then Proton Mail. Every action that sends or changes something shows a card first.
 
-- [ ] Proton Mail through Proton Mail Bridge: read and summarise mails, draft a reply, send it after a card. Next in line.
+- [ ] Proton Mail through Proton Mail Bridge: read and summarise mails, draft a reply, send it after a card. After the web tools and the briefs.
 - [ ] Discord through its desktop notifications: read the messages, reply after a card.
 - [ ] SMS and phone calls through KDE Connect.
-- [ ] What came while you were away: a summary of the notifications you got.
-- [ ] The agenda: read and create events, and reminders.
-- [ ] A to-do list he keeps for you.
-- [ ] A morning brief: the weather, the agenda, the important mails, the reminders. Built from the tools below, not its own engine (plan: [docs/design/web-tools.md](docs/design/web-tools.md)).
-  - [ ] Weather from Open-Meteo (no key), for a city set in the settings.
-  - [ ] What came while you were away, and the to-do list, as its first sources.
-  - [ ] Brief v1: weather, reminders, to-do, notifications; an Island activity, the chat's card, `bmo brief`; at the first unlock of the day or when asked.
-  - [ ] The mails and the agenda in the brief, once they exist.
+- [ ] What came while you were away: a summary of the notifications you got, from DMS's notification history.
+- [ ] The agenda and the tasks DMS already keeps (khal or DankCalendar): read them; creating events comes later.
+- [ ] The weather DMS already fetches (its providers, its location), read through heyBMO's own IPC handler.
+- [ ] Briefs: the weather, the agenda, the tasks, the notifications (the mails once they exist), built from the tools above, not their own engine (plan: [docs/design/web-tools.md](docs/design/web-tools.md)).
+  - [ ] A Briefs page in the settings: presets ("Brief" first, more of your own), each source on or off and in your order, triggers (a command like `!b`, phrases, the first unlock of the day, a time, or none).
+  - [ ] The triggers through the quick commands and `/brief`; an Island activity, the chat's card, `bmo brief`.
+  - [ ] The mails in the brief, once they exist.
 - [ ] Tidying files (Downloads first), each move on a card.
 - [x] A check for system updates, with the "T'es en manque hein !" gag (only with BMO in view); updating also updates the DMS plugins, never one with local changes.
 - [ ] Explaining a screenshot of a window or of an error.
 - [ ] Home Assistant for the smart home, once there is hardware to drive.
-- [ ] Web search, with its sources (plan and measurements: [docs/design/web-tools.md](docs/design/web-tools.md)).
+- [ ] Web search, with its sources (plan and measurements: [docs/design/web-tools.md](docs/design/web-tools.md)). First in line.
   - [ ] A "web" access category in Settings › Approvals, off by default; every call shows its source.
-  - [ ] `web_search` through a SearXNG instance (JSON), its URL in the settings; a Brave key as an optional fallback.
+  - [ ] `web_search` through BMO's own SearXNG: a podman container started on the first search and stopped when he sleeps; podman and its image in Dependencies.
   - [ ] `web_read`: a page's clean text (Readability), no cookies, no LAN addresses unless you typed them.
 - [ ] Mini games in the Island.
 - [ ] Translation, spoken and written.
