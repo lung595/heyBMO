@@ -141,6 +141,8 @@ Item {
         item.poseRate = Qt.binding(() => root.poseRate);
         item.comic = Qt.binding(() => settings.comic);
         item.danceMusic = Qt.binding(() => settings.danceMusic);
+        // (an older Settings type kept by a running shell has none: on)
+        item.weatherScenes = Qt.binding(() => settings.weatherScenes !== false);
         item.thinkDance = Qt.binding(() => settings.thinkDance);
         item.onAC = Qt.binding(() => !BatteryService.batteryAvailable || BatteryService.isPluggedIn);
         item.voice = Qt.binding(() => settings.voice);

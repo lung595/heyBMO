@@ -82,3 +82,12 @@ export function actEvent(m: {
   const times = ev.keys ? 1 : cleanTimes(move, m.times);
   return { ...ev, ...(tricks ? { tricks } : {}), ...(times > 1 ? { times } : {}) };
 }
+
+// The weather tool's message: a WMO code (a whole number, 0 to 99), the wind in km/h and day or night; null for
+// anything else
+export function weatherEvent(m: Record<string, unknown>): ServerEvent | null {
+  const { code, wind, day } = m;
+  if (!Number.isInteger(code) || (code as number) < 0 || (code as number) > 99) return null;
+  if (typeof wind !== 'number' || !Number.isFinite(wind) || wind < 0 || typeof day !== 'boolean') return null;
+  return { type: 'weather', code: code as number, wind, day };
+}

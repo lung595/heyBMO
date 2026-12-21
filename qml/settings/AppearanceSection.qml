@@ -51,6 +51,16 @@ Column {
         }
     }
     Group {
+        title: "Weather"
+        SettingRow {
+            settingKey: "weatherScenes"
+            trailing: M3Switch {
+                checked: section.store.weatherScenes
+                onToggled: on => section.store.save("weatherScenes", on)
+            }
+        }
+    }
+    Group {
         title: "Outfit"
         SettingRow {
             settingKey: "winterOutfit"

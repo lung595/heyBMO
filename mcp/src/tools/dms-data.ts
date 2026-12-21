@@ -4,7 +4,8 @@
 // on demand: the handler answers {state: "loading"} until it has it, and the tools ask again for a few seconds.
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
-import { withAccess } from '../island.ts';
+import type { ClientMessage } from '../../../shared/protocol.ts';
+import { tell, withAccess } from '../island.ts';
 import { type Run, run } from '../run.ts';
 
 export type Ipc = (fn: string, args: string[]) => Promise<Run>;
@@ -84,6 +85,13 @@ export function weatherText(j: Answer): string {
   return `${now.join(', ')}.\n${days.join('\n')}\n(from DMS's weather, its own provider and location)`;
 }
 
+// What the Island acts out once the weather is read: DMS's WMO code, wind and day or night (null: no weather)
+export function weatherAct(j: Answer): ClientMessage | null {
+  const w = j.state === 'ok' ? (j.w as Weather | undefined) : undefined;
+  if (!w || !Number.isInteger(w.wCode)) return null;
+  return { type: 'weather', code: w.wCode, wind: Number(w.wind) || 0, day: w.isDay !== false };
+}
+
 type Event = {
   title: string;
   allDay: boolean;
@@ -131,6 +139,9 @@ export function registerDmsData(s: McpServer): void {
         { ask: 'Bmo wants to read the weather', ran: 'Bmo read the weather', detail: 'weather from DMS' },
         async () => {
           const j = await askDms(heybmo, 'weather', []);
+          // BMO acts it out on his face (whatever asked: a question, a brief); no Island, no scene
+          const act = weatherAct(j);
+          if (act) void tell(act).catch(() => {});
           return { code: j.state === 'ok' ? 0 : 1, out: weatherText(j) };
         },
       ),

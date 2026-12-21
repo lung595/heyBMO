@@ -223,6 +223,9 @@ test('widgets: show_widget is kept on the exchange, override and changes relay',
       mood: '',
       tricks: ['kickflip', 'manual'],
     });
+    // the weather tool's numbers: relayed for the Island's scene, checked
+    b.say({ type: 'weather', code: 95, wind: 20, day: false, extra: 1 });
+    assert.deepEqual(await a.next('weather'), { type: 'weather', code: 95, wind: 20, day: false });
     // the Island says the user kept their value: the tool hears it
     a.say({ type: 'override', key: 'volume', value: 47 });
     assert.deepEqual(await b.next('override'), { type: 'override', key: 'volume', value: '47' });
