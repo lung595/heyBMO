@@ -108,6 +108,27 @@ Window {
                 f.clock = 1.0;
             }
         },
+        // at night clouds and wind keep the moon and the night sky, never the sun
+        {
+            "name": "weather-nightclouds",
+            "setup": f => {
+                f.t = 0.5;
+                f.weatherScene = "nightclouds";
+                f.doAct("weather", "");
+                f.clock = 3.3;
+            }
+        },
+        {
+            "name": "sv-weather-nightwind",
+            "setup": f => {
+                f.comic = true;
+                f.poseRate = 12;
+                f.t = 0.5;
+                f.weatherScene = "nightwind";
+                f.doAct("weather", "");
+                f.clock = 1.9;
+            }
+        },
         {
             "name": "frontflip-x5",
             "setup": f => {

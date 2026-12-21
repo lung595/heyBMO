@@ -164,12 +164,15 @@ test('notifications: only those of the last hours, when asked', async () => {
 });
 
 test("weather: what the Island acts out comes from DMS's own numbers, and only from a weather that is there", () => {
-  assert.deepEqual(weatherAct(WEATHER), { type: 'weather', code: 61, wind: 12, day: true });
+  assert.deepEqual(weatherAct(WEATHER), { type: 'weather', code: 61, wind: 12, day: true, temp: 4 });
+  // the temperature in the user's unit, as the reply gives it
+  assert.equal((weatherAct({ ...WEATHER, fahrenheit: true }) as { temp: number }).temp, 39);
   assert.deepEqual(weatherAct({ ...WEATHER, w: { ...WEATHER.w, wCode: 0, wind: 52, isDay: false } }), {
     type: 'weather',
     code: 0,
     wind: 52,
     day: false,
+    temp: 4,
   });
   assert.equal(weatherAct({ state: 'loading' }), null);
   assert.equal(weatherAct({ state: 'off' }), null);

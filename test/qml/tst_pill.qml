@@ -98,5 +98,29 @@ Item {
             fakePresence.hushed();
             compare(face.lips, null);
         }
+
+        function test_the_weather_shows_its_sign_and_line_beside_his_face() {
+            pill.weather = {
+                "scene": "rain",
+                "line": "Il pleut, 12°",
+                "mood": "content"
+            };
+            const sign = findChild(pill, "weatherSign"), line = findChild(pill, "weatherLine"), face = findChild(pill, "face");
+            verify(sign.visible && line.visible);
+            compare(line.text, "Il pleut, 12°");
+            compare(face.face, "content");
+            compare(sign.height, face.height);
+            // the Island is told the longer pill: his line fits
+            tryVerify(() => fakeController.told >= face.width + sign.width + line.contentWidth + 16, 1000, String(fakeController.told));
+            let saved = false;
+            closed.grabToImage(r => {
+                r.saveToFile(Qt.resolvedUrl("out/pill-weather.png").toString().replace("file://", ""));
+                saved = true;
+            });
+            tryVerify(() => saved, 3000);
+            pill.weather = null;
+            verify(!sign.visible && !line.visible);
+            compare(face.face, "idle");
+        }
     }
 }

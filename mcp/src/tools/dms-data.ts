@@ -89,7 +89,14 @@ export function weatherText(j: Answer): string {
 export function weatherAct(j: Answer): ClientMessage | null {
   const w = j.state === 'ok' ? (j.w as Weather | undefined) : undefined;
   if (!w || !Number.isInteger(w.wCode)) return null;
-  return { type: 'weather', code: w.wCode, wind: Number(w.wind) || 0, day: w.isDay !== false };
+  const temp = Number(j.fahrenheit === true ? w.tempF : w.temp);
+  return {
+    type: 'weather',
+    code: w.wCode,
+    wind: Number(w.wind) || 0,
+    day: w.isDay !== false,
+    ...(Number.isFinite(temp) ? { temp } : {}),
+  };
 }
 
 type Event = {

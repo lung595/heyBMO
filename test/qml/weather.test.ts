@@ -6,7 +6,17 @@ import * as Body from '../../qml/face/body.mjs';
 import { idleAt } from '../../qml/face/poses.mjs';
 import { frame } from '../../qml/face/projection.mjs';
 import { keyPose, tracksOf } from '../../qml/face/realism.mjs';
-import { bodyBox, ORDER, SCENES as SCENE_TABLE, sceneFor, umbrellaAt } from '../../qml/face/weather.mjs';
+import {
+  bodyBox,
+  drawMini,
+  MINI_MOODS,
+  miniLine,
+  miniSign,
+  ORDER,
+  SCENES as SCENE_TABLE,
+  sceneFor,
+  umbrellaAt,
+} from '../../qml/face/weather.mjs';
 
 const SCENES: Record<string, any> = SCENE_TABLE;
 
@@ -57,16 +67,20 @@ test('weather: each WMO code picks its scene, by day and calm', () => {
     for (const code of codes) assert.equal(sceneFor(code, 10, true), scene, `code ${code}`);
 });
 
-test('weather: a clear night is the night scene; other codes keep theirs at night', () => {
+test('weather: at night the moon takes the place of the sun; other codes keep their scene', () => {
   assert.equal(sceneFor(0, 5, false), 'night');
   assert.equal(sceneFor(1, 5, false), 'night');
   assert.equal(sceneFor(61, 5, false), 'rain');
-  assert.equal(sceneFor(3, 5, false), 'clouds');
+  assert.equal(sceneFor(3, 5, false), 'nightclouds');
+  assert.equal(sceneFor(0, 55, false), 'nightwind');
+  for (const name of ['nightclouds', 'nightwind']) {
+    assert.ok(SCENES[name].moon && !SCENES[name].sun, name);
+    assert.deepEqual(SCENES[name].sky, SCENES.night.sky, name);
+  }
 });
 
 test('weather: wind from 40 km/h wins over sun and clouds, and flips the umbrella in rain', () => {
   for (const code of [0, 1, 2, 3]) assert.equal(sceneFor(code, 40, true), 'wind', `code ${code}`);
-  assert.equal(sceneFor(0, 55, false), 'wind');
   for (const code of [51, 61, 65, 67, 80, 82]) assert.equal(sceneFor(code, 45, true), 'windrain', `code ${code}`);
   assert.equal(sceneFor(2, 39, true), 'clouds');
   // the rest keeps its own scene in the wind
@@ -115,4 +129,56 @@ test('weather: no scene for a code DMS does not know, or no code', () => {
   assert.equal(sceneFor(4, 0, true), null);
   assert.equal(sceneFor(undefined, 0, true), null);
   assert.equal(sceneFor(Number.NaN, 0, true), null);
+});
+
+test('weather: the Island says the weather in a few words, in the reply language, with degrees or the wind', () => {
+  assert.equal(miniLine('rain', 12, 10, 'fr'), 'Il pleut, 12°');
+  assert.equal(miniLine('rain', 12, 10, 'en'), 'Rain, 12°');
+  assert.equal(miniLine('snow', -2, 5, 'fr'), 'Il neige, -2°');
+  assert.equal(miniLine('nightclouds', 2, 10, 'fr'), 'Nuageux, 2°');
+  // the wind scenes give the wind, not the degrees
+  assert.equal(miniLine('wind', 15, 52.4, 'fr'), 'Vent fort, 52 km/h');
+  assert.equal(miniLine('windrain', 9, 48, 'en'), 'Wind and rain, 48 km/h');
+  // no temperature: the words alone; a language it does not have: English
+  assert.equal(miniLine('fog', undefined, 3, 'fr'), 'Brouillard');
+  assert.equal(miniLine('sun', 24, 3, 'de'), 'Sunny, 24°');
+});
+
+test('weather: every scene has an Island icon that draws, and a face for his line', () => {
+  for (const name of ORDER) {
+    assert.ok((MINI_MOODS as Record<string, string>)[name], name);
+    for (const comic of [false, true]) for (const u of [0, 0.5, 1.3]) drawMini(ctx, name, u, 2, comic);
+  }
+});
+
+test("weather: the Island's sign comes from the daemon's event: scene, line and face; nothing for a code with no scene", () => {
+  assert.deepEqual(miniSign({ type: 'weather', code: 61, wind: 10, day: true, temp: 12 }, 'fr'), {
+    scene: 'rain',
+    line: 'Il pleut, 12°',
+    mood: 'content',
+  });
+  assert.deepEqual(miniSign({ type: 'weather', code: 3, wind: 10, day: false, temp: 2 }, 'en'), {
+    scene: 'nightclouds',
+    line: 'Cloudy, 2°',
+    mood: 'content',
+  });
+  assert.equal(miniSign({ type: 'weather', code: 4, wind: 10, day: true, temp: 2 }, 'fr'), null);
+});
+
+test("weather: the Island moon's bite is cut out, not painted black (the Island's surface follows the theme)", () => {
+  for (const name of ['night', 'nightclouds']) {
+    const fills: string[] = [];
+    const ops: string[] = [];
+    const rec = new Proxy({} as any, {
+      get: (o, k: string) => (k in o ? o[k] : k === 'fill' ? () => fills.push(o.fillStyle) : noop),
+      set: (o, k: string, v) => {
+        o[k] = v;
+        if (k === 'globalCompositeOperation') ops.push(v);
+        return true;
+      },
+    });
+    drawMini(rec, name, 0.3, 1, false);
+    assert.ok(!fills.includes('#000000'), name);
+    assert.ok(ops.includes('destination-out'), name);
+  }
 });

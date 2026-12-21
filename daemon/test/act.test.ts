@@ -75,10 +75,19 @@ test('act times: a named move up to 5 times in a row, once for a scene, a gag, a
 });
 
 test("weather: the weather tool's numbers for the Island's scene, checked; anything else dropped", () => {
-  assert.deepEqual(weatherEvent({ type: 'weather', code: 61, wind: 12.5, day: true, evil: 1 }), {
+  assert.deepEqual(weatherEvent({ type: 'weather', code: 61, wind: 12.5, day: true, temp: -3.6, evil: 1 }), {
     type: 'weather',
     code: 61,
     wind: 12.5,
+    day: true,
+    temp: -4,
+  });
+  // no temperature (an older tool): the scene still plays, the Island says no degrees
+  assert.deepEqual(weatherEvent({ code: 3, wind: 3, day: true }), { type: 'weather', code: 3, wind: 3, day: true });
+  assert.deepEqual(weatherEvent({ code: 3, wind: 3, day: true, temp: 'hot' }), {
+    type: 'weather',
+    code: 3,
+    wind: 3,
     day: true,
   });
   assert.equal(weatherEvent({ code: 'rain', wind: 3, day: true }), null);

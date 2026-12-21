@@ -83,11 +83,12 @@ export function actEvent(m: {
   return { ...ev, ...(tricks ? { tricks } : {}), ...(times > 1 ? { times } : {}) };
 }
 
-// The weather tool's message: a WMO code (a whole number, 0 to 99), the wind in km/h and day or night; null for
-// anything else
+// The weather tool's message: a WMO code (a whole number, 0 to 99), the wind in km/h, day or night and the
+// temperature in the user's unit (rounded; left out when it is not a number); null for anything else
 export function weatherEvent(m: Record<string, unknown>): ServerEvent | null {
-  const { code, wind, day } = m;
+  const { code, wind, day, temp } = m;
   if (!Number.isInteger(code) || (code as number) < 0 || (code as number) > 99) return null;
   if (typeof wind !== 'number' || !Number.isFinite(wind) || wind < 0 || typeof day !== 'boolean') return null;
-  return { type: 'weather', code: code as number, wind, day };
+  const t = typeof temp === 'number' && Number.isFinite(temp) ? { temp: Math.round(temp) } : {};
+  return { type: 'weather', code: code as number, wind, day, ...t };
 }

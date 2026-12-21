@@ -581,7 +581,7 @@ export type ClientMessage =
   // bmo_sing, a quick command or the chat (the IPC): he sings a song ('random' or none: one of them)
   | { type: 'sing'; song?: string }
   // the weather tool read DMS's weather: its WMO code, wind (km/h) and day or night, for the Island's scene
-  | { type: 'weather'; code?: unknown; wind?: unknown; day?: unknown }
+  | { type: 'weather'; code?: unknown; wind?: unknown; day?: unknown; temp?: unknown }
   // bmo_act: relayed to every client, checked
   | {
       type: 'act';
@@ -712,7 +712,7 @@ export type ServerEvent =
   // that many times in a row (2 to MAX_TIMES; absent: once)
   | { type: 'act'; move: Move | ''; mood: Mood | ''; keys?: Key[]; look?: Look; tricks?: Trick[]; times?: number }
   // the weather the weather tool just read (WMO code, wind in km/h, day or night): the face acts it out
-  | { type: 'weather'; code: number; wind: number; day: boolean }
+  | { type: 'weather'; code: number; wind: number; day: boolean; temp?: number }
   // the dictation: recording or not, the level every 40 ms, the mic warning, what the hearing engine heard
   | { type: 'listen'; on: boolean; to?: VoiceTo }
   | { type: 'level'; rms: number; peak: number }

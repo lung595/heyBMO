@@ -119,6 +119,15 @@ export const SCENES = {
                { "t": 2.6, "roll": -0.16, "mood": "embarrassed" }, { "t": 3.4, "roll": -0.12, "armR": 2.55 }, { "t": 3.8, "armR": 0.45 }, { "t": 4.0, "roll": 0, "lean": 0, "armR": 0.45, "sq": 1 }],
         hold: moment(1.95, "FLOP !", PAGE_BLUE, "#ffe23d", 52) },
 };
+// clouds and wind at night: the same scene, the moon and the night sky in place of the sun
+for (const name of ["clouds", "wind"])
+    SCENES["night" + name] = Object.assign({}, SCENES[name], {
+        label: SCENES[name].label + " (nuit)",
+        sky: SCENES.night.sky,
+        sun: false,
+        moon: true,
+        dark: SCENES.night.dark,
+    });
 export const ORDER = [
     "sun",
     "night",
@@ -132,6 +141,8 @@ export const ORDER = [
     "hail",
     "wind",
     "windrain",
+    "nightclouds",
+    "nightwind",
 ];
 
 // ---------------------------------------------------------------- where BMO is, from his drawing's touch areas
@@ -848,11 +859,274 @@ export function sceneFor(code, wind, isDay) {
     const windy = +wind >= WINDY;
     const wet = RAIN.includes(code) || HEAVY.includes(code) || FREEZING.includes(code);
     if (wet) return windy ? "windrain" : FREEZING.includes(code) ? "freezing" : HEAVY.includes(code) ? "heavy" : "rain";
-    if (code === 0 || code === 1) return windy ? "wind" : isDay === false ? "night" : "sun";
-    if (code === 2 || code === 3) return windy ? "wind" : "clouds";
+    const night = isDay === false ? "night" : "";
+    if (code === 0 || code === 1) return windy ? night + "wind" : night || "sun";
+    if (code === 2 || code === 3) return night + (windy ? "wind" : "clouds");
     if (code === 45 || code === 48) return "fog";
     if (SNOW.includes(code)) return "snow";
     if (code === 95) return "storm";
     if (code === 96 || code === 99) return "hail";
     return null;
+}
+
+// ---------------------------------------------------------------- the closed Island: a small animated sign
+// 22 x 22 at 1x (k: scale), u seconds into a 2 s loop played while the pill shows; comic: held on twelfths
+// The Island's weather icon. Every icon is drawn in a 22 x 22 box with its ink inside the middle 18 x 18 (2..20 on
+// both axes, centred on 11, 11), one stroke weight (1.5) and the big scenes' colours, so the twelve icons read at
+// one size beside his face. The loop is 2 s: every motion repeats at 2 s. Spider-Verse steps time at 12 a second
+// and makes the drops dots (its halftone); the beats land at the same time in both looks.
+export function drawMini(ctx, name, u, k, comic) {
+    const t = comic ? Math.floor(u * 12) / 12 : u;
+    const LW = 1.5;
+    ctx.save();
+    ctx.scale(k, k);
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    const sun = (cx, cy, r, ray) => {
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.rotate((t * Math.PI) / 4);
+        ctx.strokeStyle = "#ffd23f";
+        ctx.lineWidth = LW;
+        for (let i = 0; i < 8; i++) {
+            ctx.rotate(TAU / 8);
+            ctx.beginPath();
+            ctx.moveTo(r + 1.6, 0);
+            ctx.lineTo(ray, 0);
+            ctx.stroke();
+        }
+        ctx.restore();
+        disc(ctx, cx, cy, r, "#ffe23d");
+    };
+    // a cloud of three puffs, flat bottom, (cx, cy) the middle of its body; 15 wide, 9 tall at s = 4.5
+    const puff = (cx, cy, s, col) => {
+        // each part filled on its own (Qt's canvas fills overlaps even-odd)
+        for (const l of [
+            [0, -0.2, 0.9],
+            [-0.95, 0.25, 0.65],
+            [0.95, 0.25, 0.65],
+        ])
+            disc(ctx, cx + l[0] * s, cy + l[1] * s, l[2] * s, col);
+        ctx.fillStyle = col;
+        ctx.fillRect(cx - 0.95 * s, cy + 0.25 * s, 1.9 * s, 0.65 * s);
+    };
+    const bite = (cx, cy, r) => {
+        ctx.globalCompositeOperation = "destination-out";
+        disc(ctx, cx, cy, r, "#ffffff");
+        ctx.globalCompositeOperation = "source-over";
+    };
+    // something falling from y0 to y1, fading in and out so it never pops; c turns per second (2 s loop: c * 2 whole)
+    const fall = (i, c, y0, y1, edge) => {
+        // the start of each one spread out of order, so a row of them never reads as a staircase
+        const p = (t * c + i * 0.618) % 1;
+        ctx.globalAlpha = Math.min(1, Math.sin(p * Math.PI) * (edge || 4));
+        return y0 + p * (y1 - y0);
+    };
+    const drops = (n, c, col, slant) => {
+        ctx.strokeStyle = col;
+        ctx.fillStyle = col;
+        ctx.lineWidth = LW;
+        for (let i = 0; i < n; i++) {
+            const y = fall(i, c, 13, 19.5),
+                px = 6.5 + i * (9 / Math.max(1, n - 1)) - (slant || 0) * (y - 13);
+            ctx.beginPath();
+            if (comic) {
+                ctx.arc(px, y, 1.05, 0, TAU);
+                ctx.fill();
+            } else {
+                ctx.moveTo(px, y);
+                ctx.lineTo(px + (slant || 0) * 3, y - 3);
+                ctx.stroke();
+            }
+        }
+        ctx.globalAlpha = 1;
+    };
+    switch (name) {
+        case "sun":
+            sun(11, 11, 4.5, 8.2);
+            break;
+        // the crescent: a disc cut out of the moon, so the Island's own surface shows through whatever its colour
+        case "night": {
+            disc(ctx, 8.5, 12, 6.5, "#fff3b0");
+            bite(12.1, 9.4, 5.6);
+            for (let i = 0; i < 3; i++)
+                star(
+                    ctx,
+                    [17.8, 18.3, 4][i],
+                    [4.5, 13.5, 4][i],
+                    1.3 + 0.6 * (0.5 + 0.5 * Math.sin(t * TAU + i * 2)),
+                    "#fff7c2",
+                );
+            break;
+        }
+        case "nightclouds":
+            disc(ctx, 13.4, 8.4, 3.6, "#fff3b0");
+            bite(15.4, 6.8, 3.1);
+            puff(8.8 + 0.4 * Math.sin(t * Math.PI), 15.5, 4.2, "#c9cfd6");
+            break;
+        case "clouds":
+            sun(14, 8, 3, 5.5);
+            puff(8.8 + 0.4 * Math.sin(t * Math.PI), 15.5, 4.2, "#c9cfd6");
+            break;
+        case "fog": {
+            // four soft wisps, each in two pieces, drifting a little against each other
+            ctx.strokeStyle = "#dfe3e6";
+            ctx.lineWidth = LW;
+            const rows = [
+                [3.6, 18.4, 18.4, 18.4],
+                [3.1, 7.8, 10.3, 18.9],
+                [4.2, 18.9, 18.9, 18.9],
+                [3.1, 12, 14.5, 17.6],
+            ];
+            rows.forEach((r, i) => {
+                const dx = 0.6 * Math.sin(t * Math.PI + i * 1.7),
+                    y = 5 + i * 4;
+                ctx.beginPath();
+                ctx.moveTo(r[0] + dx, y);
+                ctx.lineTo(r[1] + dx, y);
+                ctx.moveTo(r[2] + dx, y);
+                ctx.lineTo(r[3] + dx, y);
+                ctx.stroke();
+            });
+            break;
+        }
+        // (the drops first: they come out from under the cloud)
+        case "rain":
+            drops(3, 1, "#7fc4ff");
+            puff(11, 8, 5.6, "#c9cfd6");
+            break;
+        case "heavy":
+            drops(5, 1.5, "#7fc4ff");
+            puff(11, 8, 5.6, "#9aa5b1");
+            break;
+        case "freezing":
+            drops(2, 1, "#bfe9ff");
+            puff(11, 8, 5.6, "#c9cfd6");
+            flake(ctx, 16.5, 16.5, 2.8, (t * Math.PI) / 2);
+            break;
+        case "snow":
+            for (let i = 0; i < 3; i++) {
+                const y = fall(i, 0.5, 5, 17, 10);
+                flake(ctx, [5.5, 11, 16.5][i], y, 2.6, i);
+            }
+            ctx.globalAlpha = 1;
+            break;
+        case "storm": {
+            // the flash: the bolt lights and the cloud pales, twice a loop; no glow outside the box
+            const on = t % 1 < 0.17;
+            poly(
+                ctx,
+                [
+                    [12, 10],
+                    [7.5, 15.5],
+                    [10.5, 15.5],
+                    [8.5, 20],
+                    [15, 13.5],
+                    [12, 13.5],
+                    [14, 10],
+                ],
+                "#ffe23d",
+            );
+            if (!on)
+                poly(
+                    ctx,
+                    [
+                        [12, 10],
+                        [7.5, 15.5],
+                        [10.5, 15.5],
+                        [8.5, 20],
+                        [15, 13.5],
+                        [12, 13.5],
+                        [14, 10],
+                    ],
+                    "rgba(0,0,0,0.45)",
+                );
+            puff(11, 8, 5.6, on ? "#9aa5b1" : "#6b7785");
+            break;
+        }
+        case "hail": {
+            for (let i = 0; i < 3; i++) disc(ctx, 7 + i * 4, fall(i, 1, 10, 19), 1.4, "#f4fbff");
+            ctx.globalAlpha = 1;
+            puff(11, 8, 5.6, "#6b7785");
+            break;
+        }
+        case "wind":
+        case "nightwind":
+            // three gusts that curl at their end, swaying a little in place
+            ctx.strokeStyle = "#cfe6ff";
+            ctx.lineWidth = LW;
+            [
+                [3.6, 14, 8],
+                [2.9, 17.1, 13],
+                [4.5, 13, 18],
+            ].forEach((g, i) => {
+                const dx = 0.5 * Math.sin(t * Math.PI + i * 2.1);
+                ctx.beginPath();
+                ctx.moveTo(g[0] + dx, g[2]);
+                ctx.lineTo(g[1] + dx, g[2]);
+                ctx.arc(g[1] + dx, g[2] - 2, 2, Math.PI / 2, -Math.PI / 2, true);
+                ctx.stroke();
+            });
+            break;
+        case "windrain": {
+            // a small umbrella that flips inside out and back, once a loop
+            const f = 0.5 - 0.5 * Math.cos(Math.min(1, Math.max(0, Math.sin(t * Math.PI) * 4 - 1.6)) * Math.PI);
+            ctx.translate(0, -1);
+            drops(2, 1.5, "#7fc4ff", 0.6);
+            ctx.strokeStyle = "#c9cfd6";
+            ctx.lineWidth = LW;
+            ctx.beginPath();
+            ctx.moveTo(11, 9.5);
+            ctx.lineTo(11, 17.5);
+            ctx.arc(9.5, 17.5, 1.5, 0, Math.PI);
+            ctx.stroke();
+            ctx.fillStyle = "#ff4d6d";
+            ctx.beginPath();
+            // inside out: the rim rises as the middle drops, the cup keeps its depth and stays on the handle
+            ctx.moveTo(2, 9.5 - 6 * f);
+            ctx.quadraticCurveTo(11, -1 + 16.5 * f, 20, 9.5 - 6 * f);
+            ctx.closePath();
+            ctx.fill();
+            break;
+        }
+    }
+    ctx.restore();
+}
+function flake(ctx, x, y, s, t) {
+    ctx.strokeStyle = "#ffffff";
+    ctx.lineWidth = 1.5;
+    for (let k = 0; k < 3; k++) {
+        const a = (k * Math.PI) / 3 + t;
+        ctx.beginPath();
+        ctx.moveTo(x - Math.cos(a) * s, y - Math.sin(a) * s);
+        ctx.lineTo(x + Math.cos(a) * s, y + Math.sin(a) * s);
+        ctx.stroke();
+    }
+}
+// his face for the line he says in the Island
+// biome-ignore format: data
+export const MINI_MOODS = {
+    sun: "happy", night: "content", clouds: "happy", fog: "think", rain: "content", heavy: "wow", freezing: "alert",
+    snow: "joy", storm: "wow", hail: "alert", wind: "wow", windrain: "alert", nightclouds: "content", nightwind: "wow",
+};
+// biome-ignore format: data
+const LINES = {
+    fr: { sun: "Grand soleil", night: "Nuit claire", clouds: "Nuageux", nightclouds: "Nuageux", fog: "Brouillard",
+          rain: "Il pleut", heavy: "Grosse pluie", freezing: "Pluie verglaçante", snow: "Il neige", storm: "Orage",
+          hail: "Grêle", wind: "Vent fort", nightwind: "Vent fort", windrain: "Pluie et vent" },
+    en: { sun: "Sunny", night: "Clear night", clouds: "Cloudy", nightclouds: "Cloudy", fog: "Fog", rain: "Rain",
+          heavy: "Heavy rain", freezing: "Freezing rain", snow: "Snow", storm: "Storm", hail: "Hail", wind: "Strong wind",
+          nightwind: "Strong wind", windrain: "Wind and rain" },
+};
+// the line he says in the Island: the weather in a few words, in the reply language (English for one it lacks),
+// then the degrees, or the wind for the wind scenes; temp undefined: the words alone
+export function miniLine(scene, temp, wind, lang) {
+    const words = (LINES[lang] ?? LINES.en)[scene] ?? "";
+    if (SCENES[scene]?.wind) return `${words}, ${Math.round(+wind)} km/h`;
+    return Number.isFinite(temp) ? `${words}, ${Math.round(temp)}°` : words;
+}
+// what the closed Island shows for the daemon's weather event: the scene, his line and his face; null: no scene
+export function miniSign(ev, lang) {
+    const scene = sceneFor(ev.code, ev.wind, ev.day);
+    return scene ? { scene, line: miniLine(scene, ev.temp, ev.wind, lang), mood: MINI_MOODS[scene] } : null;
 }
