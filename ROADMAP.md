@@ -16,7 +16,7 @@ Ideas, not promises, and no dates. The sections come in this order, each one bui
 - [x] An animated face in the Island with its states, in the open Island and in the bar.
 - [x] BMO in the bar: a DankBar widget (Add widget, left or right) and, if asked, the closed Island by its clock. His real face at 34 x 28, Smooth or Pixel LCD; lit 10 s after an event, then his backlight fades off (standby); asleep in the night light's hours with Zz; a reaction to the notification kinds checked, a new song, a reminder, a reply ready, and a sign in his corner. Click: the chat; hold and drag: his window opens where you drop him.
 - [x] The open Island: a chat with the transcript, the reply as it streams, confirmation cards and a text field.
-- [ ] Replies easy to read at a glance: Markdown drawn, not shown raw (bold, lists, headings, code); links and sources as small chips to click, not long URLs; shorter replies that keep the essentials (the answer first, a few points, details only when asked).
+- [x] Replies easy to read at a glance: Markdown drawn, not shown raw (bold, lists, headings, code); links and sources as small chips to click, not long URLs; shorter replies that keep the essentials (the answer first, a few points, details only when asked).
 - [x] Two looks for everything: Smooth, or Spider-Verse (12 drawings a second, halftone, smears) where the big moves get a comic freeze frame with English lettering. Switch in Settings › Motion or by asking BMO.
 - [x] Gags: a fart (asked, or rarely on his own, with a spoken excuse) and a "hey" face for any greeting in Spider-Verse (1 in 5, the model's call on a winning roll).
   - [x] The "hey" face redrawn from the user's own mockup, with a "HEY!" comic panel in Spider-Verse.

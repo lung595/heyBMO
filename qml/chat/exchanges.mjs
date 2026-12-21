@@ -204,10 +204,15 @@ export function statSegments(shown, exchanges) {
     return out;
 }
 
+const esc = (t) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+// A web link in Markdown, or a bare one (its end stops before the punctuation after it): only http and https
+const WEB_LINK = /\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)|(https?:\/\/[^\s<>()\]]*[^\s<>()\].,;:!?'"])/g;
+// The site a link is on, without its www.
+const siteOf = (url) => (url.match(/^https?:\/\/([^/?#:]+)/)?.[1] ?? url).toLowerCase().replace(/^www\./, "");
+
 // A reply as rich text: `commands` and ```blocks``` become links that copy themselves (codes: what each copies)
-export function richText(s) {
+export function richText(s, font) {
     const codes = [];
-    const esc = (t) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
     const link = (code, block) => {
         codes.push(code.trim());
         const body = esc(code.trim()).replace(/\n/g, "<br>");
@@ -217,11 +222,68 @@ export function richText(s) {
     const re = /```(?:[\w+#.-]*\n)?([\s\S]*?)```|`([^`\n]+)`/g;
     let last = 0;
     for (let m = re.exec(s); m; m = re.exec(s)) {
-        html += esc(s.slice(last, m.index)).replace(/\n/g, "<br>") + link(m[1] ?? m[2], m[1] !== undefined);
+        html +=
+            prose(s.slice(last, m.index), last === 0 || s[last - 1] === "\n", font) +
+            link(m[1] ?? m[2], m[1] !== undefined);
         last = re.lastIndex;
     }
-    html += esc(s.slice(last)).replace(/\n/g, "<br>");
+    html += prose(s.slice(last), last === 0 || s[last - 1] === "\n", font);
     return { html: html, codes: codes };
+}
+
+// Text between codes as the screen draws it: escaped, then Markdown drawn (headings and **bold** in bold, *italic*,
+// "- " lists as bullets) and web links shown by their title, opened on a click. atStart: it starts a line
+function prose(t, atStart, font) {
+    const links = [];
+    t = t.replace(WEB_LINK, (_, title, url, bare) => {
+        const href = esc(url ?? bare).replace(/"/g, "&quot;");
+        const face = font ? "font-family:'" + String(font).replace(/['"<>]/g, "") + "'; font-size:23px; " : "";
+        links.push(
+            '<a href="' +
+                href +
+                '"><span style="' +
+                face +
+                'color:#8fd3ff; text-decoration:underline">' +
+                esc(title ?? siteOf(bare)) +
+                "</span></a>",
+        );
+        return "\x01" + (links.length - 1) + "\x01";
+    });
+    return (
+        esc(t)
+            .split("\n")
+            .map((line, i) => {
+                if (i === 0 && !atStart) return line;
+                const h = line.match(/^#{1,6}\s+(.*)$/);
+                if (h) return "<b>" + h[1] + "</b>";
+                return line.replace(/^\s*[-*•]\s+/, "• ");
+            })
+            .join("<br>")
+            .replace(/\*\*(\S(?:[^*\n]*?\S)?)\*\*|__(\S(?:[^_\n]*?\S)?)__/g, (_, a, b) => "<b>" + (a ?? b) + "</b>")
+            .replace(/(^|[^\w*])\*(\S(?:[^*\n]*?\S)?)\*(?![\w*])/g, "$1<i>$2</i>")
+            // the links back in place of their marks (odd pieces)
+            .split("\x01")
+            .map((p, i) => (i % 2 ? links[Number(p)] : p))
+            .join("")
+    );
+}
+
+// The "Sources:" line at the end of a reply (its links on it, or listed under it): its links as chips, one per page,
+// and the text before it; null without one
+export function sourcesOf(s) {
+    const m = s.match(
+        /(^|\n)[ \t]*[*_]{0,2}[ \t]*Sources?[ \t]*:?[ \t]*[*_]{0,2}[ \t]*:?([^\n]*(?:\n[ \t]*(?:[-*•][ \t]*)?(?:\[[^\]\n]*\]\(https?:|https?:)[^\n]*)*)\s*$/i,
+    );
+    if (!m) return null;
+    const items = [];
+    // exec, not matchAll, and not a copy through .source: Qt's JS engine has neither right ("\/" comes back "\\/")
+    const re = WEB_LINK;
+    re.lastIndex = 0;
+    for (let l = re.exec(m[2]); l; l = re.exec(m[2])) {
+        const url = l[2] ?? l[3];
+        if (!items.some((i) => i.url === url)) items.push({ title: l[1] ?? siteOf(url), site: siteOf(url), url: url });
+    }
+    return items.length ? { text: s.slice(0, m.index), items: items } : null;
 }
 
 // A number as BMO writes it ("1241 Mo", "9,8", "1,241", "72%"), or NaN: a comma before three digits groups
@@ -306,6 +368,8 @@ function tableAt(lines, i) {
 // A block with nothing to draw stays as text.
 export function blocks(s, streaming) {
     const out = [];
+    const sources = sourcesOf(s);
+    if (sources) s = sources.text;
     const pushText = (t) => {
         if (!t) return;
         const lines = t.split("\n");
@@ -339,5 +403,6 @@ export function blocks(s, streaming) {
         last = re.lastIndex;
     }
     pushText(s.slice(last));
+    if (sources) out.push({ kind: "sources", items: sources.items });
     return out.length ? out : [{ kind: "text", text: s }];
 }
