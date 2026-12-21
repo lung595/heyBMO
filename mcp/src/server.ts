@@ -4,6 +4,7 @@ import { registerApps } from './tools/apps.ts';
 import { registerBmo } from './tools/bmo.ts';
 import { registerClipboard } from './tools/clipboard.ts';
 import { registerDms } from './tools/dms.ts';
+import { registerDmsData } from './tools/dms-data.ts';
 import { registerMedia } from './tools/media.ts';
 import { registerMemory } from './tools/memory.ts';
 import { registerNetwork } from './tools/network.ts';
@@ -35,5 +36,6 @@ export function buildServer(): McpServer {
   registerWindows(s);
   registerNotes(s);
   registerWeb(s);
+  registerDmsData(s);
   return s;
 }

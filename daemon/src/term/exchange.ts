@@ -38,6 +38,8 @@ const CATEGORY: Record<string, string> = {
   notes: 'notes',
   web_search: 'web',
   web_read: 'web',
+  weather: 'systemRead',
+  agenda: 'agenda',
 };
 export const toolName = (n: string): string => n.replace(/^mcp__.+?__/, '');
 

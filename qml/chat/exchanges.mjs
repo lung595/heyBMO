@@ -35,6 +35,8 @@ export const TOPICS = {
     notes: ["sticky_note_2", "notes"],
     web_search: ["travel_explore", "web"],
     web_read: ["article", "web"],
+    weather: ["partly_cloudy_day", "weather"],
+    agenda: ["event", "agenda"],
 };
 
 // The live card a tool's subject shows

@@ -574,8 +574,164 @@ Item {
         }
     }
 
+    // DMS's weather and calendar for BMO's weather and agenda tools (mcp/src/tools/dms-data.ts). DMS fetches the weather
+    // only while someone holds it (WeatherService.addRef): BMO holds it 20 min after a question, then gives it back.
+    property bool holdsWeather: false
+    Timer {
+        id: weatherHold
+        interval: 20 * 60000
+        onTriggered: {
+            if (root.holdsWeather)
+                WeatherService.removeRef();
+            root.holdsWeather = false;
+        }
+    }
+    function weatherJson() {
+        if (!SettingsData.weatherEnabled)
+            return JSON.stringify({
+                "state": "off"
+            });
+        if (!holdsWeather) {
+            // nobody held it: what DMS has may be old, so it fetches again
+            const fresh = WeatherService.refCount > 0 && WeatherService.weather.available;
+            holdsWeather = true;
+            WeatherService.addRef();
+            if (!fresh)
+                WeatherService.forceRefresh();
+            weatherHold.restart();
+            if (!fresh)
+                return JSON.stringify({
+                    "state": "loading"
+                });
+        }
+        weatherHold.restart();
+        const w = WeatherService.weather;
+        if (!w.available || w.loading)
+            return JSON.stringify({
+                "state": "loading",
+                "error": WeatherService.lastFetchError
+            });
+        const days = (w.forecast || []).slice(0, 4).map(d => ({
+                    "rawDate": d.rawDate,
+                    "wCode": d.wCode,
+                    "condition": WeatherService.getWeatherCondition(d.wCode),
+                    "tempMin": d.tempMin,
+                    "tempMax": d.tempMax,
+                    "tempMinF": d.tempMinF,
+                    "tempMaxF": d.tempMaxF,
+                    "precipitationProbability": d.precipitationProbability
+                }));
+        return JSON.stringify({
+            "state": "ok",
+            "fahrenheit": !!SettingsData.useFahrenheit,
+            "w": {
+                "city": w.city,
+                "country": w.country,
+                "temp": w.temp,
+                "tempF": w.tempF,
+                "feelsLike": w.feelsLike,
+                "feelsLikeF": w.feelsLikeF,
+                "wCode": w.wCode,
+                "condition": WeatherService.getWeatherCondition(w.wCode),
+                "humidity": w.humidity,
+                "wind": w.wind,
+                "precipitationProbability": w.precipitationProbability,
+                "isDay": w.isDay,
+                "sunrise": w.sunrise,
+                "sunset": w.sunset,
+                "forecast": days
+            }
+        });
+    }
+    // the calendar range BMO asked for last, when, and whether DMS's events changed since
+    property string agendaRange: ""
+    property real agendaAt: 0
+    property bool agendaFresh: false
+    Connections {
+        target: CalendarService
+        function onEventsByDateChanged() {
+            root.agendaFresh = true;
+        }
+    }
+    function agendaJson(days) {
+        const n = Math.max(1, Math.min(14, days > 0 ? days : 2));
+        if (CalendarService.dankNeedsLaunch) {
+            if (!CalendarService.dankBinaryExists)
+                return JSON.stringify({
+                    "state": "none"
+                });
+            // as DMS's calendar card does: DankCalendar in the background, no window
+            CalendarService.launchDankCalendar();
+            return JSON.stringify({
+                "state": "loading",
+                "why": "starting DankCalendar"
+            });
+        }
+        if (CalendarService.activeBackend === "none")
+            return JSON.stringify({
+                "state": "none"
+            });
+        if (CalendarService.isDankActive && !CalendarService.dankConnected)
+            return JSON.stringify({
+                "state": "loading",
+                "why": "DankCalendar is starting"
+            });
+        const start = new Date();
+        start.setHours(0, 0, 0, 0);
+        const range = Qt.formatDate(start, "yyyy-MM-dd") + "+" + n;
+        // a new range, or one older than a minute: loaded again; ready once DMS's events change, or after 3 s
+        if (range !== agendaRange || Date.now() - agendaAt > 60000) {
+            agendaRange = range;
+            agendaAt = Date.now();
+            agendaFresh = false;
+            const end = new Date(start);
+            end.setDate(end.getDate() + n);
+            CalendarService.loadEvents(start, end);
+            return JSON.stringify({
+                "state": "loading"
+            });
+        }
+        if ((!agendaFresh && Date.now() - agendaAt < 3000) || CalendarService.isLoading)
+            return JSON.stringify({
+                "state": "loading"
+            });
+        const out = [];
+        for (let i = 0; i < n; i++) {
+            const d = new Date(start);
+            d.setDate(d.getDate() + i);
+            out.push({
+                "date": Qt.formatDate(d, "yyyy-MM-dd"),
+                "events": CalendarService.getEventsForDate(d).map(e => ({
+                            "title": e.title || "",
+                            "allDay": !!e.allDay,
+                            "start": e.allDay || !e.start ? "" : Qt.formatTime(e.start, "HH:mm"),
+                            "end": e.allDay || !e.end ? "" : Qt.formatTime(e.end, "HH:mm"),
+                            "location": e.location || "",
+                            "calendar": e.calendar || "",
+                            "task": e.completed !== undefined,
+                            "done": !!e.completed
+                        }))
+            });
+        }
+        return JSON.stringify({
+            "state": "ok",
+            "backend": CalendarService.activeBackend,
+            "days": out
+        });
+    }
+
     IpcHandler {
         target: "heybmo"
+
+        // dms ipc call heybmo weather: DMS's weather as JSON for BMO's weather tool ({state: ok|loading|off})
+        function weather(): string {
+            return root.weatherJson();
+        }
+        // dms ipc call heybmo agenda <days>: DMS's calendar from today, as JSON for BMO's agenda tool ({state:
+        // ok|loading|none}); starts DankCalendar in the background when it is DMS's calendar and not running
+        function agenda(days: int): string {
+            return root.agendaJson(days);
+        }
 
         // dms ipc call heybmo toggle
         function toggle(): string {
