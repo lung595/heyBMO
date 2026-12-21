@@ -2,6 +2,8 @@
 // The single source of truth for what the daemon (daemon/src), its clients (the chat in qml/chat, the
 // `heybmo` command) and the MCP server's tools (mcp/src) say to each other. QML cannot import this file:
 // qml/chat/Client.qml follows it by hand, so a change here goes there too.
+
+import type { Brief } from './briefs.ts';
 import type { Check, Fn, ShortcutState } from './shortcut.ts';
 import type { Access, Category, Trust, TrustLevel } from './trust.ts';
 
@@ -609,6 +611,8 @@ export type ClientMessage =
   | { type: 'stop'; id: string }
   // Settings › Approvals: the trust level, an access category (systemRead, clipboard…), an always-allowed kind removed
   | ({ type: 'trust'; level?: TrustLevel; forget?: string } & Partial<Record<Category, Access>>)
+  // Settings › Briefs: the whole list of presets, as the page has it (the daemon checks each value)
+  | { type: 'briefs'; briefs: unknown[] }
   // show_widget; the user kept their value against a change (from a card); what changed in the exchange at `at`
   | { type: 'widget'; name: Widget }
   | { type: 'override'; key: string; value: string | number | boolean }
@@ -719,6 +723,8 @@ export type ServerEvent =
   | { type: 'answered'; id: string }
   // Settings › Approvals as saved (on connect and at each change): the level, the categories, the always-allowed kinds
   | ({ type: 'trust' } & Trust)
+  // Settings › Briefs as saved
+  | { type: 'briefs'; briefs: Brief[] }
   // each change to a command of this turn, and what it prints as it prints
   | { type: 'cmd'; cmd: Omit<Cmd, 'out'> }
   | { type: 'out'; id: string; text: string }

@@ -6,6 +6,7 @@ import { statSync } from 'node:fs';
 import { mkdir, rm } from 'node:fs/promises';
 import { createServer, type Socket } from 'node:net';
 import { join } from 'node:path';
+import { type Brief, cleanBrief, loadBriefs, saveBriefs } from '../../shared/briefs.ts';
 import { exportChat } from '../../shared/export.ts';
 import { type ServerEvent, WIDGETS, type Widget } from '../../shared/protocol.ts';
 import { addInclude, check, isFn, niri, setCombo, setDefault, state as shortcutState } from '../../shared/shortcut.ts';
@@ -387,6 +388,19 @@ export async function serve(): Promise<void> {
       case 'trust':
         approvals.setTrust(m);
         break;
+      case 'briefs': {
+        const list = Array.isArray(m.briefs) ? m.briefs.slice(0, 12).map(cleanBrief) : null;
+        if (list) {
+          const kept = list.filter((b, i): b is Brief => !!b && list.findIndex((x) => x?.id === b.id) === i);
+          try {
+            saveBriefs(kept);
+          } catch (e) {
+            console.error(`bmo: briefs not saved: ${logged(e)}`);
+          }
+        }
+        broadcast({ type: 'briefs', briefs: loadBriefs() });
+        break;
+      }
       case 'out':
         approvals.out(String(m.id), String(m.text), from);
         break;
@@ -473,7 +487,13 @@ export async function serve(): Promise<void> {
       const topics = Array.isArray(hello?.topics) ? new Set(hello.topics.filter((t) => typeof t === 'string')) : null;
       if (topics) reads.set(c, topics);
       const history = hello?.history === 'last' || hello?.history === 'none' ? hello.history : 'all';
-      const first = [...conversation.welcome(history), ...approvals.pending(), approvals.trust(), dictionary.event()];
+      const first = [
+        ...conversation.welcome(history),
+        ...approvals.pending(),
+        approvals.trust(),
+        dictionary.event(),
+        { type: 'briefs' as const, briefs: loadBriefs() },
+      ];
       for (const ev of [...first, ...q]) if (!topics || topics.has(ev.type)) writeLine(c, ev);
     };
     const wait = setTimeout(greet, 100);

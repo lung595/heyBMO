@@ -74,6 +74,9 @@ Item {
             "known": false
         })
     property var shortcutCheck: null
+    // Settings › Briefs (shared/briefs.ts), as the daemon saved them; known once it said so
+    property var briefs: []
+    property bool briefsKnown: false
     // Settings › Local AI (shared/protocol.ts LocalState): llama.cpp, the models, the picks for this PC; null until the
     // daemon answers a status
     property var local: null
@@ -160,6 +163,21 @@ Item {
             "type": "speed"
         }, o));
     }
+    // Settings › Briefs: the whole list as the page has it; the daemon checks it and sends it back
+    function setBriefs(list) {
+        briefs = list;
+        send({
+            "type": "briefs",
+            "briefs": list
+        });
+    }
+    // a brief now, as its phrase would ("/brief <name>"), in the chat
+    function runBrief(name) {
+        send({
+            "type": "say",
+            "text": "/brief " + name
+        });
+    }
     function setTrust(o) {
         send(Object.assign({
             "type": "trust"
@@ -228,6 +246,9 @@ Item {
             };
             lists = l;
             mark("models:" + ev.provider, false);
+        } else if (ev.type === "briefs") {
+            briefs = ev.briefs ?? [];
+            briefsKnown = true;
         } else if (ev.type === "trust") {
             trustLevel = ev.level ?? "readonly";
             const a = Object.assign({}, access);
@@ -278,7 +299,7 @@ Item {
 
     DaemonLink {
         id: socket
-        topics: ["config", "dictionary", "local", "models", "shortcut", "tested", "trust"]
+        topics: ["briefs", "config", "dictionary", "local", "models", "shortcut", "tested", "trust"]
         history: "none"
         onLine: data => link.handle(data)
         // what niri has for BMO is read when a page connects, not sent to every chat

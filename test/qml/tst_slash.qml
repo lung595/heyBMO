@@ -113,7 +113,7 @@ Item {
             verify(!menu.open);
             type("/");
             tryVerify(() => menu.open);
-            compare(menu.items.map(i => i.name), ["new", "model", "lang", "voice", "look", "export", "dico", "settings", "clear"]);
+            compare(menu.items.map(i => i.name), ["new", "model", "lang", "voice", "look", "export", "dico", "settings", "brief", "clear"]);
             shot("open");
             type("l");
             compare(menu.items.map(i => i.name), ["lang", "look"]);

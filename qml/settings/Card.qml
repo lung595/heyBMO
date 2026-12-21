@@ -11,6 +11,8 @@ Rectangle {
     required property string settingKey
     readonly property var entry: Entries.BY_ID[settingKey] ?? null
     property string help: entry?.help ?? ""
+    // the title, the entry's label unless the card names its own (a brief's preset)
+    property string title: entry?.label ?? ""
     property string badge
     default property alias content: body.data
 
@@ -38,7 +40,7 @@ Rectangle {
         Row {
             spacing: 10
             M3Text {
-                text: card.entry?.label ?? ""
+                text: card.title
                 role: M3E.type.titleMedium
             }
             Rectangle {

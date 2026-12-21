@@ -109,13 +109,13 @@ test('say, stream, history, reset, client command', async () => {
     assert.equal((await next('done')).text, 'écho salut');
     assert.deepEqual(
       evs.map((e) => e.type),
-      ['history', 'config', 'trust', 'dictionary', 'user', 'tool', 'delta', 'delta', 'done'],
+      ['history', 'config', 'trust', 'dictionary', 'briefs', 'user', 'tool', 'delta', 'delta', 'done'],
     );
     assert.equal(evs[1].model, 'claude-sonnet-5-5');
-    assert.equal(evs[5].name, 'volume');
+    assert.equal(evs[6].name, 'volume');
     // the cost the CLI reports adds up; each reply gets its own share
-    assert.deepEqual(evs[8].stats, {
-      ...evs[8].stats,
+    assert.deepEqual(evs[9].stats, {
+      ...evs[9].stats,
       in: 100,
       out: 20,
       cost: 0.01,

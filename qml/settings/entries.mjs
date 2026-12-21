@@ -31,6 +31,7 @@ export const SECTIONS = [
         shape: "pixelCircle",
         help: "Models that run on this PC, with llama.cpp",
     },
+    { id: "briefs", name: "Briefs", icon: "wb_sunny", shape: "sunny", help: "Weather, agenda, notifications at once" },
     { id: "permissions", name: "Permissions", icon: "shield", shape: "gem", help: "What BMO may do without asking" },
     { id: "system", name: "System", icon: "build", shape: "cookie6", help: "Dependencies, logs, about" },
 ];
@@ -120,6 +121,13 @@ export const ENTRIES = [
     entry("notes", "permissions", "Approvals", "sticky_note_2", "Obsidian notes", "Search and read the notes of your Obsidian vault. Creating, adding to, sorting or merging notes always shows a card first, and can be undone.", "notes obsidian vault markdown note sort tags links merge duplicates summary access coffre trier fusionner doublons résumé"),
     entry("music", "permissions", "Approvals", "library_music", "Music", "Play an album, a playlist, an artist or a song you ask for, in your default player (Dux Music…), Feishin, your music folder, YouTube Music or Spotify.", "music play album playlist artist song player mpris dux dmusic feishin jellyfin navidrome spotify youtube mpv musique jouer chanson lecteur"),
     entry("web", "permissions", "Approvals", "travel_explore", "Web", "Search the web with BMO's own search engine on this PC and read pages, with no cookies. Off by default.", "web internet search searxng page read browse sources google duckduckgo recherche chercher lire page sources"),
+    // Briefs
+    entry("briefPreset", "briefs", "Briefs", "wb_sunny", "Brief", "What it gathers, in this order, and what starts it. BMO tells it in a few lines.", "brief briefs morning summary preset weather agenda notifications résumé matin briefing quoi de neuf"),
+    entry("briefSources", "briefs", "Briefs", "checklist", "Sources", "Each source on or off; the arrows set the order BMO tells them in. A source whose category is off in Permissions is left out.", "brief sources order weather agenda tasks notifications météo agenda tâches ordre"),
+    entry("briefPhrases", "briefs", "Briefs", "record_voice_over", "Phrases", "Said or typed whole (\"quoi de neuf\"), they start this brief. /brief starts the first one, /brief <name> any.", "brief phrase trigger words say type command slash phrase déclencheur dire taper"),
+    entry("briefCommand", "briefs", "Briefs", "bolt", "Short command", "A few characters typed whole, like !b. Empty: none.", "brief command short shortcut bang !b commande courte"),
+    entry("briefUnlock", "briefs", "Automatic", "lock_open", "First unlock of the day", "The brief when you unlock the PC the first time after an hour.", "brief unlock login morning first automatic déverrouillage matin automatique", true),
+    entry("briefAt", "briefs", "Automatic", "schedule", "At a time", "The brief at a time, on the days you pick.", "brief time schedule clock days heure horaire jours automatique", true),
     entry("agenda", "permissions", "Approvals", "event", "Agenda", "Read the events and tasks of DMS's calendar (khal or DankCalendar), today and the next days. Read only.", "agenda calendar events tasks todo khal dankcalendar dcal meeting rendez-vous calendrier événements tâches"),
     entry("allowed", "permissions", "Approvals", "done_all", "Always allowed", "The kinds of commands you allowed for good from a card; remove one and he asks again.", "always allowed commands kinds remember card toujours autorisé commandes"),
     // System

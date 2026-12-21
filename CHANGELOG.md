@@ -7,6 +7,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- **Briefs**: "quoi de neuf", "mon brief", "what's new" or `/brief` and BMO gathers the weather, your agenda and the notifications since the last brief at once, then tells them in a few lines. Settings › Briefs: your own presets, each source on or off and in your order, their phrases and a short command (`!b`), Try it now. `bmo brief [name]` in the terminal.
+
 - **Replies easy to read**: the chat draws a reply's Markdown instead of showing it raw (**bold** stands out, "- " lists as bullets, headings), a web link shows its title and opens in the browser, and the "Sources:" line becomes small chips with the site's name (its page's title on hover). BMO answers first in a sentence or two, then a few points only when they help.
 
 - **The weather and the agenda from DMS**: `weather` reads what DMS already fetches (its provider, its location, °C or °F as you set it), even with no weather widget open; `agenda` reads the events and tasks of DMS's calendar (khal or DankCalendar, started in the background when needed), in a new **Agenda** category of Settings › Approvals that asks by default. `notifications` can keep only the last hours, for "what came while I was away".

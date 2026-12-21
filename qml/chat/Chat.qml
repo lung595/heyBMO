@@ -218,6 +218,9 @@ FocusScope {
             openDictionary();
         else if (command === "settings")
             openSettings();
+        else if (command === "brief")
+            // the daemon knows the presets (Settings › Briefs): "/brief" runs the first
+            daemon.send("/brief", [], false, "", false);
         else if (setting === "chatLang")
             chatLangRequested(value);
         else if (setting === "bothLangs") {

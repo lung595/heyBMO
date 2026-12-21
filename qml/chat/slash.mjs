@@ -14,6 +14,7 @@ export const COMMANDS = [
     { name: "export", icon: "content_copy", desc: "Copy this chat to the clipboard" },
     { name: "dico", icon: "menu_book", desc: "Open the dictionary" },
     { name: "settings", icon: "settings", desc: "BMO's settings, in the chat's place" },
+    { name: "brief", icon: "wb_sunny", desc: "Your brief: weather, agenda, notifications" },
     { name: "clear", icon: "delete_forever", desc: "Erase the whole history, at once" },
 ];
 
