@@ -82,6 +82,8 @@ async function desk(def: string) {
         XDG_CACHE_HOME: cfg,
         XDG_DATA_HOME: cfg,
         CLAUDE_CONFIG_DIR: cfg,
+        // the PC's own Feishin (its Flatpak config is under HOME) stays out
+        HOME: cfg,
         PATH: `${join(dir, 'bin')}:${process.env.PATH}`,
       } as any,
     }),
