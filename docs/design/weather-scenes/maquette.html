@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8"><title>BMO et la météo : maquette des scènes</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{--bg:#191d1c;--surface:#1f2423;--line:oklch(1 0 0 / 0.08);--text:#d9dfdc;--muted:#8d9995;--body:#c3cbc7;--accent:#9fe3bb;--pad:24px;--gap:24px}
+*,*::before,*::after{box-sizing:border-box}
+html{background:var(--bg);color:var(--text);font:15px/1.55 system-ui,sans-serif}
+body{margin:0 auto;padding:40px var(--pad) 80px;max-width:calc(976px + 4 * var(--pad) + 2px)}
+h1{font-size:28px;line-height:1.2;margin:0 0 16px;color:#7fdcc2}
+h2{font-size:21px;line-height:1.3;margin:0 0 var(--gap);color:#b9f5cf}
+h3{font-size:15px;line-height:1.4;margin:var(--pad) 0 16px;color:var(--accent)}
+small{font-size:13px;font-weight:400;color:var(--muted);margin-left:8px}
+p{color:var(--body);margin:0 0 16px}a{color:var(--accent)}
+code{font-size:13px;color:#ffcf7a}
+nav{display:flex;flex-wrap:wrap;gap:8px 16px;margin:24px 0 0;font-size:14px}
+section{margin-top:var(--gap);padding:var(--pad);background:var(--surface);border:1px solid var(--line);border-radius:20px}
+section:first-of-type{margin-top:40px}
+.pair{display:grid;grid-template-columns:repeat(2,minmax(0,400px));justify-content:center;gap:var(--gap)}
+.isl{display:grid;gap:16px}
+figure{margin:0;min-width:0}
+figure img{display:block;width:100%;height:auto;border-radius:12px;outline:1px solid oklch(1 0 0 / 0.1);outline-offset:-1px}
+.isl figure{overflow-x:auto}
+.isl figure img{width:auto;max-width:none}
+figcaption{font-size:13.5px;line-height:1.5;color:#aab4af;margin-top:8px}
+table{border-collapse:collapse;font-size:14px;margin:0 0 16px;width:100%}td,th{border-bottom:1px solid var(--line);padding:8px 12px;text-align:left;vertical-align:top}th{color:var(--accent)}
+td:first-child,th:first-child{padding-left:0}td:last-child,th:last-child{padding-right:0}
+#notes p:last-child{margin:0}
+@media (max-width:640px){.pair{grid-template-columns:minmax(0,400px)}}
+</style></head><body>
+<h1>BMO et la météo</h1>
+<!-- The GIFs are not in the repo (25 MB): node docs/design/weather-scenes/render.mjs makes them in gifs/. -->
+<p>Maquette, pas le vrai code : à valider avant de coder. Chaque carte montre la scène sur le <b>grand visage</b> (le chat de l'Island ouverte, sa fenêtre), environ 4 s, dans les deux looks, puis la <b>petite animation de l'Island fermée</b> qui joue à côté de son petit visage chaque fois qu'il parle dans l'activité de l'Island (le brief). Pas de son. La barre (34 × 28) n'est pas dans ce lot.</p>
+<p>BMO est le vrai : <code>qml/face/Face.qml</code> et <code>qml/mini/MiniFace.qml</code>, avec ses vraies poses et humeurs. La météo autour de lui est dessinée par la maquette.</p>
+<nav><a href="#sun">Soleil</a><a href="#night">Nuit claire</a><a href="#clouds">Nuages</a><a href="#fog">Brouillard</a><a href="#rain">Pluie</a><a href="#heavy">Grosse pluie</a><a href="#freezing">Pluie verglaçante</a><a href="#snow">Neige</a><a href="#storm">Orage</a><a href="#hail">Orage de grêle</a><a href="#wind">Vent fort</a><a href="#windrain">Vent et pluie</a><a href="#notes">Notes</a></nav>
+<section id="sun">
+<h2>Soleil <small>WMO 0, 1, de jour</small></h2>
+<div class="pair">
+<figure><img src="gifs/sun-smooth.gif" width="400" height="460" alt="Soleil, Smooth"><figcaption><b>Smooth</b> (ici 30 i/s, 60 en vrai) : Les lunettes de soleil tombent sur son écran, il se penche en arrière, bras en l'air.</figcaption></figure>
+<figure><img src="gifs/sun-comic.gif" width="400" height="460" alt="Soleil, Spider-Verse"><figcaption><b>Spider-Verse</b> (12 dessins/s) : Pareil à 12 dessins par seconde ; arrêt sur image « COOL ! » quand les lunettes tombent.</figcaption></figure>
+</div>
+<h3>Island fermée, pendant qu'il parle <small>en haut taille réelle, en bas ×4</small></h3>
+<div class="isl">
+<figure><img src="gifs/sun-island-smooth.gif" width="976" height="224" alt="Soleil, Island, Smooth"><figcaption><b>Smooth</b> : Il dit la météo, un petit soleil tourne à côté de son visage.</figcaption></figure>
+<figure><img src="gifs/sun-island-comic.gif" width="976" height="224" alt="Soleil, Island, Spider-Verse"><figcaption><b>Spider-Verse</b> : la même chose à 12 dessins par seconde.</figcaption></figure>
+</div>
+</section>
+<section id="night">
+<h2>Nuit claire <small>WMO 0, 1, de nuit (isDay faux)</small></h2>
+<div class="pair">
+<figure><img src="gifs/night-smooth.gif" width="400" height="460" alt="Nuit claire, Smooth"><figcaption><b>Smooth</b> (ici 30 i/s, 60 en vrai) : La nuit : lune et étoiles qui scintillent, il s'étire et bâille.</figcaption></figure>
+<figure><img src="gifs/night-comic.gif" width="400" height="460" alt="Nuit claire, Spider-Verse"><figcaption><b>Spider-Verse</b> (12 dessins/s) : Arrêt sur image « YAAAWN... » au milieu du bâillement.</figcaption></figure>
+</div>
+<h3>Island fermée, pendant qu'il parle <small>en haut taille réelle, en bas ×4</small></h3>
+<div class="isl">
+<figure><img src="gifs/night-island-smooth.gif" width="976" height="224" alt="Nuit claire, Island, Smooth"><figcaption><b>Smooth</b> : Une lune et trois étoiles qui clignent pendant qu'il parle.</figcaption></figure>
+<figure><img src="gifs/night-island-comic.gif" width="976" height="224" alt="Nuit claire, Island, Spider-Verse"><figcaption><b>Spider-Verse</b> : la même chose à 12 dessins par seconde.</figcaption></figure>
+</div>
+</section>
+<section id="clouds">
+<h2>Nuages <small>WMO 2, 3</small></h2>
+<div class="pair">
+<figure><img src="gifs/clouds-smooth.gif" width="400" height="460" alt="Nuages, Smooth"><figcaption><b>Smooth</b> (ici 30 i/s, 60 en vrai) : Un nuage passe devant le soleil et lui fait de l'ombre ; il se penche pour regarder dehors.</figcaption></figure>
+<figure><img src="gifs/clouds-comic.gif" width="400" height="460" alt="Nuages, Spider-Verse"><figcaption><b>Spider-Verse</b> (12 dessins/s) : Arrêt sur image « PEEKABOO ! » quand il se penche.</figcaption></figure>
+</div>
+<h3>Island fermée, pendant qu'il parle <small>en haut taille réelle, en bas ×4</small></h3>
+<div class="isl">
+<figure><img src="gifs/clouds-island-smooth.gif" width="976" height="224" alt="Nuages, Island, Smooth"><figcaption><b>Smooth</b> : Un nuage glisse devant un petit soleil.</figcaption></figure>
+<figure><img src="gifs/clouds-island-comic.gif" width="976" height="224" alt="Nuages, Island, Spider-Verse"><figcaption><b>Spider-Verse</b> : la même chose à 12 dessins par seconde.</figcaption></figure>
+</div>
+</section>
+<section id="fog">
+<h2>Brouillard <small>WMO 45, 48</small></h2>
+<div class="pair">
+<figure><img src="gifs/fog-smooth.gif" width="400" height="460" alt="Brouillard, Smooth"><figcaption><b>Smooth</b> (ici 30 i/s, 60 en vrai) : Tout devient gris ; il plisse les yeux et chasse le brouillard avec les bras.</figcaption></figure>
+<figure><img src="gifs/fog-comic.gif" width="400" height="460" alt="Brouillard, Spider-Verse"><figcaption><b>Spider-Verse</b> (12 dessins/s) : Arrêt sur image « FWOOSH ! » au milieu des gestes.</figcaption></figure>
+</div>
+<h3>Island fermée, pendant qu'il parle <small>en haut taille réelle, en bas ×4</small></h3>
+<div class="isl">
+<figure><img src="gifs/fog-island-smooth.gif" width="976" height="224" alt="Brouillard, Island, Smooth"><figcaption><b>Smooth</b> : Des bandes de brume qui glissent.</figcaption></figure>
+<figure><img src="gifs/fog-island-comic.gif" width="976" height="224" alt="Brouillard, Island, Spider-Verse"><figcaption><b>Spider-Verse</b> : la même chose à 12 dessins par seconde.</figcaption></figure>
+</div>
+</section>
+<section id="rain">
+<h2>Pluie <small>WMO 51–55, 61, 63, 80, 81</small></h2>
+<div class="pair">
+<figure><img src="gifs/rain-smooth.gif" width="400" height="460" alt="Pluie, Smooth"><figcaption><b>Smooth</b> (ici 30 i/s, 60 en vrai) : Des gouttes tombent, il ouvre un parapluie ; les gouttes éclatent dessus.</figcaption></figure>
+<figure><img src="gifs/rain-comic.gif" width="400" height="460" alt="Pluie, Spider-Verse"><figcaption><b>Spider-Verse</b> (12 dessins/s) : Pluie en points de trame, parapluie qui s'ouvre avec des traînées ; « SPLOSH ! ».</figcaption></figure>
+</div>
+<h3>Island fermée, pendant qu'il parle <small>en haut taille réelle, en bas ×4</small></h3>
+<div class="isl">
+<figure><img src="gifs/rain-island-smooth.gif" width="976" height="224" alt="Pluie, Island, Smooth"><figcaption><b>Smooth</b> : Un petit nuage et des gouttes qui tombent.</figcaption></figure>
+<figure><img src="gifs/rain-island-comic.gif" width="976" height="224" alt="Pluie, Island, Spider-Verse"><figcaption><b>Spider-Verse</b> : la même chose à 12 dessins par seconde.</figcaption></figure>
+</div>
+</section>
+<section id="heavy">
+<h2>Grosse pluie <small>WMO 65, 82 (aussi 67)</small></h2>
+<div class="pair">
+<figure><img src="gifs/heavy-smooth.gif" width="400" height="460" alt="Grosse pluie, Smooth"><figcaption><b>Smooth</b> (ici 30 i/s, 60 en vrai) : Grosse pluie : les gouttes rebondissent sur le parapluie, il se tasse.</figcaption></figure>
+<figure><img src="gifs/heavy-comic.gif" width="400" height="460" alt="Grosse pluie, Spider-Verse"><figcaption><b>Spider-Verse</b> (12 dessins/s) : Arrêt sur image « PLINK PLONK ! » sous l'averse.</figcaption></figure>
+</div>
+<h3>Island fermée, pendant qu'il parle <small>en haut taille réelle, en bas ×4</small></h3>
+<div class="isl">
+<figure><img src="gifs/heavy-island-smooth.gif" width="976" height="224" alt="Grosse pluie, Island, Smooth"><figcaption><b>Smooth</b> : Un nuage plus sombre, plus de gouttes, plus vite.</figcaption></figure>
+<figure><img src="gifs/heavy-island-comic.gif" width="976" height="224" alt="Grosse pluie, Island, Spider-Verse"><figcaption><b>Spider-Verse</b> : la même chose à 12 dessins par seconde.</figcaption></figure>
+</div>
+</section>
+<section id="freezing">
+<h2>Pluie verglaçante <small>WMO 56, 57, 66, 67</small></h2>
+<div class="pair">
+<figure><img src="gifs/freezing-smooth.gif" width="400" height="460" alt="Pluie verglaçante, Smooth"><figcaption><b>Smooth</b> (ici 30 i/s, 60 en vrai) : Pluie glacée : parapluie bleu, petits glaçons au bord, il grelotte.</figcaption></figure>
+<figure><img src="gifs/freezing-comic.gif" width="400" height="460" alt="Pluie verglaçante, Spider-Verse"><figcaption><b>Spider-Verse</b> (12 dessins/s) : Arrêt sur image « BRRR ! » pendant qu'il grelotte.</figcaption></figure>
+</div>
+<h3>Island fermée, pendant qu'il parle <small>en haut taille réelle, en bas ×4</small></h3>
+<div class="isl">
+<figure><img src="gifs/freezing-island-smooth.gif" width="976" height="224" alt="Pluie verglaçante, Island, Smooth"><figcaption><b>Smooth</b> : Gouttes pâles et un flocon : ça gèle.</figcaption></figure>
+<figure><img src="gifs/freezing-island-comic.gif" width="976" height="224" alt="Pluie verglaçante, Island, Spider-Verse"><figcaption><b>Spider-Verse</b> : la même chose à 12 dessins par seconde.</figcaption></figure>
+</div>
+</section>
+<section id="snow">
+<h2>Neige <small>WMO 71–77, 85, 86</small></h2>
+<div class="pair">
+<figure><img src="gifs/snow-smooth.gif" width="400" height="460" alt="Neige, Smooth"><figcaption><b>Smooth</b> (ici 30 i/s, 60 en vrai) : Les flocons s'entassent sur sa tête, puis il secoue et la neige s'envole.</figcaption></figure>
+<figure><img src="gifs/snow-comic.gif" width="400" height="460" alt="Neige, Spider-Verse"><figcaption><b>Spider-Verse</b> (12 dessins/s) : Flocons en points de trame ; « FLUMP ! » quand il secoue la neige.</figcaption></figure>
+</div>
+<h3>Island fermée, pendant qu'il parle <small>en haut taille réelle, en bas ×4</small></h3>
+<div class="isl">
+<figure><img src="gifs/snow-island-smooth.gif" width="976" height="224" alt="Neige, Island, Smooth"><figcaption><b>Smooth</b> : Trois flocons qui tombent en tournant.</figcaption></figure>
+<figure><img src="gifs/snow-island-comic.gif" width="976" height="224" alt="Neige, Island, Spider-Verse"><figcaption><b>Spider-Verse</b> : la même chose à 12 dessins par seconde.</figcaption></figure>
+</div>
+</section>
+<section id="storm">
+<h2>Orage <small>WMO 95</small></h2>
+<div class="pair">
+<figure><img src="gifs/storm-smooth.gif" width="400" height="460" alt="Orage, Smooth"><figcaption><b>Smooth</b> (ici 30 i/s, 60 en vrai) : Ciel noir, un éclair, il sursaute et son écran grésille.</figcaption></figure>
+<figure><img src="gifs/storm-comic.gif" width="400" height="460" alt="Orage, Spider-Verse"><figcaption><b>Spider-Verse</b> (12 dessins/s) : Arrêt sur image « KRAKOOM ! » au moment de l'éclair.</figcaption></figure>
+</div>
+<h3>Island fermée, pendant qu'il parle <small>en haut taille réelle, en bas ×4</small></h3>
+<div class="isl">
+<figure><img src="gifs/storm-island-smooth.gif" width="976" height="224" alt="Orage, Island, Smooth"><figcaption><b>Smooth</b> : Un nuage noir et un éclair qui clignote.</figcaption></figure>
+<figure><img src="gifs/storm-island-comic.gif" width="976" height="224" alt="Orage, Island, Spider-Verse"><figcaption><b>Spider-Verse</b> : la même chose à 12 dessins par seconde.</figcaption></figure>
+</div>
+</section>
+<section id="hail">
+<h2>Orage de grêle <small>WMO 96, 99</small></h2>
+<div class="pair">
+<figure><img src="gifs/hail-smooth.gif" width="400" height="460" alt="Orage de grêle, Smooth"><figcaption><b>Smooth</b> (ici 30 i/s, 60 en vrai) : Orage de grêle : les grêlons tapent et rebondissent sur le parapluie.</figcaption></figure>
+<figure><img src="gifs/hail-comic.gif" width="400" height="460" alt="Orage de grêle, Spider-Verse"><figcaption><b>Spider-Verse</b> (12 dessins/s) : Arrêt sur image « TOK TOK ! » sous la grêle.</figcaption></figure>
+</div>
+<h3>Island fermée, pendant qu'il parle <small>en haut taille réelle, en bas ×4</small></h3>
+<div class="isl">
+<figure><img src="gifs/hail-island-smooth.gif" width="976" height="224" alt="Orage de grêle, Island, Smooth"><figcaption><b>Smooth</b> : Des grêlons qui tombent du nuage.</figcaption></figure>
+<figure><img src="gifs/hail-island-comic.gif" width="976" height="224" alt="Orage de grêle, Island, Spider-Verse"><figcaption><b>Spider-Verse</b> : la même chose à 12 dessins par seconde.</figcaption></figure>
+</div>
+</section>
+<section id="wind">
+<h2>Vent fort <small>tout code, vent ≥ 40 km/h (passe avant soleil et nuages)</small></h2>
+<div class="pair">
+<figure><img src="gifs/wind-smooth.gif" width="400" height="460" alt="Vent fort, Smooth"><figcaption><b>Smooth</b> (ici 30 i/s, 60 en vrai) : Vent fort : feuilles et traits de vent, il se penche contre le vent.</figcaption></figure>
+<figure><img src="gifs/wind-comic.gif" width="400" height="460" alt="Vent fort, Spider-Verse"><figcaption><b>Spider-Verse</b> (12 dessins/s) : Arrêt sur image « WHOOOSH ! » quand le vent le pousse.</figcaption></figure>
+</div>
+<h3>Island fermée, pendant qu'il parle <small>en haut taille réelle, en bas ×4</small></h3>
+<div class="isl">
+<figure><img src="gifs/wind-island-smooth.gif" width="976" height="224" alt="Vent fort, Island, Smooth"><figcaption><b>Smooth</b> : Des traits de vent qui filent.</figcaption></figure>
+<figure><img src="gifs/wind-island-comic.gif" width="976" height="224" alt="Vent fort, Island, Spider-Verse"><figcaption><b>Spider-Verse</b> : la même chose à 12 dessins par seconde.</figcaption></figure>
+</div>
+</section>
+<section id="windrain">
+<h2>Vent et pluie <small>pluie + vent ≥ 40 km/h</small></h2>
+<div class="pair">
+<figure><img src="gifs/windrain-smooth.gif" width="400" height="460" alt="Vent et pluie, Smooth"><figcaption><b>Smooth</b> (ici 30 i/s, 60 en vrai) : Pluie et vent : pluie de biais, le parapluie se retourne, il est mouillé.</figcaption></figure>
+<figure><img src="gifs/windrain-comic.gif" width="400" height="460" alt="Vent et pluie, Spider-Verse"><figcaption><b>Spider-Verse</b> (12 dessins/s) : Arrêt sur image « FLOP ! » quand le parapluie se retourne.</figcaption></figure>
+</div>
+<h3>Island fermée, pendant qu'il parle <small>en haut taille réelle, en bas ×4</small></h3>
+<div class="isl">
+<figure><img src="gifs/windrain-island-smooth.gif" width="976" height="224" alt="Vent et pluie, Island, Smooth"><figcaption><b>Smooth</b> : Un petit parapluie qui se retourne sous la pluie.</figcaption></figure>
+<figure><img src="gifs/windrain-island-comic.gif" width="976" height="224" alt="Vent et pluie, Island, Spider-Verse"><figcaption><b>Spider-Verse</b> : la même chose à 12 dessins par seconde.</figcaption></figure>
+</div>
+</section>
+<section id="notes">
+<h2>Ce qui est faux dans la maquette, et comment on le coderait</h2>
+<table>
+<tr><th>Dans la maquette</th><th>En vrai</th></tr>
+<tr><td>Le ciel, la pluie, le parapluie, les lunettes, la neige sur la tête… sont dessinés par un harnais (<code>Scene.qml</code>) sur deux calques, derrière et devant le vrai <code>Face.qml</code>.</td><td>Une scène pure <code>qml/face/weather.mjs</code> (des clés dans le temps, testées sans dessin), jouée par <code>act</code> comme le skate et le changement de pile ; les accessoires dessinés par <code>body.mjs</code> et <code>effects.mjs</code>, dans le même dessin que lui.</td></tr>
+<tr><td>Sa main est devinée d'après le contour de sa boîte : le manche du parapluie suit à peu près, pas exactement.</td><td>Le parapluie tenu au poignet, comme les autres objets qu'il porte, et caché par la boîte quand il passe derrière.</td></tr>
+<tr><td>Les lunettes, la neige sur la tête et le grésillement de l'écran sont posés par-dessus son dessin.</td><td>Ils passent par son écran (<code>o.screen</code>) et son corps : ils tournent avec lui en volume.</td></tr>
+<tr><td>Le panneau Spider-Verse (couleur, mot) est le vrai, mais posé à la main (<code>actHolds</code>) ; la pluie et le parapluie restent dessinés autour du panneau.</td><td>Un moment par scène dans la table des moments (comme <code>ACT_MOMENTS</code>), la pluie figée dans la case.</td></tr>
+<tr><td>On choisit la scène à la main.</td><td>Choisie d'après DMS : le code WMO (<code>wCode</code>), le vent et <code>isDay</code> ; vent ≥ 40 km/h passe avant soleil et nuages. Sautée en plein écran et en Ne pas déranger.</td></tr>
+<tr><td>Island : une pilule noire dessinée à la main, avec le vrai <code>MiniFace</code> qui parle (une phrase inventée) et la petite animation à côté.</td><td>L'activité du brief dans <code>VoiceKeys.qml</code> : la petite animation mise entre son visage et le texte tant qu'il parle, puis elle s'arrête.</td></tr>
+<tr><td>Smooth en GIF à 30 images/s (le GIF ne fait pas bien 60).</td><td>60 images/s, comme le reste de son visage.</td></tr>
+<tr><td>Le hasard (gouttes, flocons, feuilles) est fixé par numéro de goutte, donc la même chaque fois.</td><td>Pareil : une scène qui se rejoue à l'identique se teste.</td></tr>
+</table>
+<p>Refaire les GIFs : <code>node docs/design/weather-scenes/render.mjs [scène…] [--big|--mini]</code> (Qt 6 et ffmpeg ; les images brutes sont effacées).</p>
+</section>
+</body></html>

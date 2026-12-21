@@ -14,3 +14,6 @@ __pycache__/
 # render test frames, the QML tests' pictures
 test/render/out/
 test/qml/out/
+# the weather mockup's GIFs (25 MB), made by docs/design/weather-scenes/render.mjs; its working plan
+docs/design/weather-scenes/gifs/
+docs/design/weather-scenes/PLAN.md
