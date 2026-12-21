@@ -61,6 +61,8 @@ function fakeBrains(saved: Record<string, unknown>, cli: CliFactory): Brains {
       brain?.reset();
     },
     close: () => brain?.close(),
+    // a bmo-pc tool the daemon calls itself (a quick command, a brief): its name back
+    call: async (tool: string) => ({ ok: true, text: `<${tool} answer>` }),
   } as unknown as Brains;
 }
 
@@ -406,4 +408,31 @@ test('a message from the bmo terminal tells the brain its folder; the history ke
   assert.doesNotMatch(JSON.stringify(c.writes.at(-1)), /Written in a terminal/);
   const users = (await c.saved()).history.filter((m: { role: string }) => m.role === 'user');
   assert.equal(users[0].text, 'liste les fichiers');
+});
+
+test("a brief's phrase: the daemon gathers its sources and the brain writes it from them; the chat keeps the words", async () => {
+  const f = await tmp();
+  const was = process.env.XDG_CONFIG_HOME;
+  process.env.XDG_CONFIG_HOME = f;
+  try {
+    const c = open(f, { t: 1_000_000 });
+    await c.say('Quoi de neuf ?');
+    const sent = JSON.parse(String(c.writes.at(-1))).message.content as string;
+    assert.match(sent, /\(Brief "Brief": the user asked for it with "Quoi de neuf \?"/);
+    assert.match(
+      sent,
+      /## Weather\n<weather answer>\n\n## Agenda\n<agenda answer>\n\n## Notifications\n<notifications answer>/,
+    );
+    const rows = c.evs.filter((e) => e.type === 'tool').map((e) => (e as { name: string }).name);
+    assert.deepEqual(rows.sort(), ['agenda', 'notifications', 'weather']);
+    await c.reply('Il fait 7 °C.');
+    const users = (await c.saved()).history.filter((m: { role: string }) => m.role === 'user');
+    assert.equal(users.at(-1).text, 'Quoi de neuf ?');
+    // not a brief: the message goes as it is
+    await c.say('quoi de neuf dans niri');
+    assert.doesNotMatch(JSON.stringify(c.writes.at(-1)), /## Weather/);
+  } finally {
+    if (was === undefined) delete process.env.XDG_CONFIG_HOME;
+    else process.env.XDG_CONFIG_HOME = was;
+  }
 });

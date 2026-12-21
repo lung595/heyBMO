@@ -7,6 +7,9 @@
 // reboots. The reply's <say> block is taken out of the stream (say-block.ts), whichever brain wrote it: what it
 // holds is said aloud when Settings › Voice asks for it, the rest is what the screen and the history get.
 import { randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { loadBriefs, matchBrief } from '../../shared/briefs.ts';
 import { guideText, readGuides } from '../../shared/guides.ts';
 import {
   type Cmd,
@@ -26,10 +29,11 @@ import {
   type Widget,
 } from '../../shared/protocol.ts';
 import { loadSkills } from '../../shared/skills.ts';
-import { CATEGORY_KEYS, loadTrust } from '../../shared/trust.ts';
+import { CATEGORY_KEYS, loadTrust, savePrivate } from '../../shared/trust.ts';
 import { DidFilter, dropDid, inputOf, resultText, withActions } from './action-log.ts';
 import type { Approvals } from './approvals.ts';
-import { SESSION_GAP_MS } from './config.ts';
+import { gather } from './brief.ts';
+import { HISTORY_FILE, SESSION_GAP_MS } from './config.ts';
 import { eraseCopies, places } from './copies.ts';
 import { HEY_NOTE, heyRoll } from './hey.ts';
 import { HistoryWriter, lastExchanges, type Saved } from './history.ts';
@@ -168,6 +172,8 @@ export class Conversation {
   private readonly touched: () => void;
   // every copy of the conversations outside the timeline goes (copies.ts; tests give a fake)
   private readonly erase: () => Promise<void>;
+  // each brief's last time, beside the history (the notifications since it)
+  private readonly briefsLastFile: string;
 
   constructor(
     saved: Saved | null,
@@ -196,6 +202,7 @@ export class Conversation {
     this.speaker = deps.speaker;
     this.touched = deps.touch;
     this.erase = deps.erase ?? (() => eraseCopies(places(deps.historyFile)));
+    this.briefsLastFile = join(dirname(deps.historyFile ?? HISTORY_FILE), 'briefs-last.json');
     this.now = deps.now ?? Date.now;
     this.rand = deps.rand ?? (process.env.BMO_RIZZ === 'off' ? () => 1 : Math.random);
     this.heyRand = deps.rand ?? Math.random;
@@ -639,8 +646,17 @@ export class Conversation {
     // at once: killed before the first word, the question still comes back, marked interrupted
     this.persist(true);
     this.touched();
+    // a brief's phrase, command or /brief (Settings › Briefs): its sources gathered here, the brain writes it
+    const brief = n ? null : matchBrief(text, loadBriefs());
+    let ask = text;
+    if (brief) {
+      ask = await gather(brief, this.pcCall(), { asked: text, since: this.briefLast(brief.id), now: at });
+      this.briefLast(brief.id, at);
+      if (this.stopper !== stopper) return;
+    }
     // a plain order: done without a model when it can be (quick.ts); else the model takes the message as it was
-    const quick = this.brains.settings.speed.quick && !n && !big ? matchQuick(text, this.chatLang, this.rand) : null;
+    const quick =
+      this.brains.settings.speed.quick && !n && !big && !brief ? matchQuick(text, this.chatLang, this.rand) : null;
     if (quick && (await this.quickTurn(quick, stopper))) return;
     // a quick command that handed over only read: the PC is untouched, another brain may still take the turn
     this.acted = false;
@@ -697,7 +713,7 @@ export class Conversation {
                 (carry ? '' : this.quickNote(context)) +
                 this.trustNote() +
                 (this.folder ? folderNote(this.folder) : '') +
-                text +
+                ask +
                 (this.heyAsk ? `\n\n${HEY_NOTE}` : '') +
                 (this.rizz ? `\n\n${rizzNote(this.rizz === 'own')}` : ''),
               at,
@@ -880,7 +896,24 @@ export class Conversation {
   // <say> block for his voice) and it ends by 'quick command' with no tokens. false: it found nothing it could do
   // (no app by that name...), only read, and the model takes the message.
   private async quickTurn(q: Quick, stopper: AbortController): Promise<boolean> {
-    const call: Call = async (tool, args) => {
+    const call = this.pcCall();
+    let out: Outcome | null = null;
+    try {
+      out = await q.run(call);
+    } catch (e) {
+      console.error(`bmo: quick command failed: ${logged(e)}`);
+    }
+    if (this.stopper !== stopper) return true;
+    if (!out) return false;
+    this.onDelta(`<say mood="${out.mood}">${out.say}</say>${out.screen}`);
+    this.finish(stopper, { text: '', tokensIn: 0, tokensOut: 0, cost: 0, window: 0 }, null, 'quick command', []);
+    return true;
+  }
+
+  // A bmo-pc tool the daemon calls itself (a quick command, a brief's sources): its row shows and is kept as a
+  // model's call would be
+  private pcCall(): Call {
+    return async (tool, args) => {
       const id = randomUUID();
       // updating the system is one for the gag, no model needed to say so
       if (tool === 'install_updates') this.rizzHit('line');
@@ -894,17 +927,23 @@ export class Conversation {
       this.broadcast({ type: 'toolDone', id, ok: r.ok });
       return r;
     };
-    let out: Outcome | null = null;
+  }
+
+  // A brief's last time (briefs-last.json in BMO's data): the notifications since it; at given, it is now
+  private briefLast(id: string, at?: number): number | null {
+    const f = this.briefsLastFile;
+    let all: Record<string, number> = {};
     try {
-      out = await q.run(call);
+      all = JSON.parse(readFileSync(f, 'utf8'));
+    } catch {}
+    if (at === undefined) return typeof all[id] === 'number' ? all[id] : null;
+    all[id] = at;
+    try {
+      savePrivate(f, all);
     } catch (e) {
-      console.error(`bmo: quick command failed: ${logged(e)}`);
+      console.error(`bmo: brief time not kept: ${logged(e)}`);
     }
-    if (this.stopper !== stopper) return true;
-    if (!out) return false;
-    this.onDelta(`<say mood="${out.mood}">${out.say}</say>${out.screen}`);
-    this.finish(stopper, { text: '', tokensIn: 0, tokensOut: 0, cost: 0, window: 0 }, null, 'quick command', []);
-    return true;
+    return at;
   }
 
   // The quick commands this brain did not see, as a short note before the message, with what they did

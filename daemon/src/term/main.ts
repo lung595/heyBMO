@@ -1,6 +1,7 @@
 // The `bmo` command: BMO in the terminal.
 //   bmo "texte"     asks him; he shows in a live block while he answers, then the exchange stays as text
 //   bmo             the terminal chat (the Island's conversation)
+//   bmo brief [nom] a brief (Settings › Briefs), the first one or the one named
 //   bmo --plain …   plain text only, as when piped, with NO_COLOR, TERM=dumb or a locale that is not UTF-8
 //   bmo --still …   he stands still (BMO_STILL=1)
 //   bmo --frames    draws his frames into the cache (done by itself on the first run)
@@ -45,7 +46,8 @@ const opts: Options = { colors: colorsOf(env), art: forced, still, cwd: process.
 const term = { input: stdin, output: stdout };
 
 if (args.length) {
-  const text = args.join(' ');
+  // "bmo brief soir" is "/brief soir", as the chat's menu sends it
+  const text = args[0] === 'brief' ? ['/brief', ...args.slice(1)].join(' ') : args.join(' ');
   if (plain || !text.trim()) await ask(text);
   else process.exit(await askLive(text, await connect(), term, clips, opts));
 } else if (plain) process.exit(await plainChat(await connect(), stdin, stdout));

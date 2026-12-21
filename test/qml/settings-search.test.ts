@@ -129,7 +129,7 @@ test('the highlight wraps the ranges and escapes the rest', () => {
 });
 
 test('the entries: one per row, in a section of the rail, every setting of the store placed', () => {
-  assert.equal(SECTIONS.length, 8);
+  assert.equal(SECTIONS.length, 9);
   assert.equal(new Set(ENTRIES.map((e: any) => e.id)).size, ENTRIES.length);
   for (const e of ENTRIES) {
     assert.ok(
