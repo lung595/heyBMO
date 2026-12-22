@@ -224,11 +224,11 @@ test('weather: in a tall box, where less of the frame shows on the left, the sun
   const moonX = (view?: number[]) =>
     discs((c) => drawBack(c, SCENES.night, 1, false, T(view), 400, 460)).find((a) => a[2] === 30)?.[0];
   // the chat's box (its left at x 30 of the frame): where the scene was drawn
-  assert.equal(sunX([30, 12]), 72);
-  assert.equal(sunX(undefined), 72);
+  assert.equal(sunX([30, 12]), 84);
+  assert.equal(sunX(undefined), 84);
   // the chat's window, taller: only x 40 on shows, all three move 10 to the right
-  assert.equal(sunX([40, 0]), 82);
-  assert.equal(moonX([40, 0]), 88);
+  assert.equal(sunX([40, 0]), 94);
+  assert.equal(moonX([40, 0]), 100);
   const cloudAt = (view?: number[]) =>
     Math.min(...discs((c) => drawFront(c, SCENES.clouds, 1.5, false, T(view), 400, 460)).map((a) => a[0]));
   assert.equal(cloudAt([40, 0]) - cloudAt([30, 12]), 10);

@@ -901,7 +901,7 @@ Item {
             Weather.drawBack(ctx, sc, weatherX, comic, T, 400, 460);
         // no card round it: what the weather brings fades out toward the edges of the room it has (his item and the
         // room over it), so nothing stops on a line in the chat
-        const x0 = -ox / k, y0 = -(oy + weatherAbove) / k, w = width / k, h = (height + weatherAbove) / k, f = 28 / k;
+        const x0 = -ox / k, y0 = -(oy + weatherAbove) / k, w = width / k, h = (height + weatherAbove) / k, f = 16 / k;
         ctx.globalCompositeOperation = "destination-in";
         for (const across of [true, false]) {
             const g = across ? ctx.createLinearGradient(x0, 0, x0 + w, 0) : ctx.createLinearGradient(0, y0, 0, y0 + h);

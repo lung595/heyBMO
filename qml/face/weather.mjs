@@ -297,10 +297,11 @@ function halftone(ctx, x, y, w, h, col, step) {
         }
 }
 
-// The sun, the moon and the cloud over them sit for the chat's box, whose left edge is at x 30 of the frame; a taller
-// box (the chat's window) shows less on the left (T.view: the frame's visible left and top), and they move in with it
+// The sun, the moon and the cloud over them sit 12 in from the chat's box's left edge (x 30 of the frame), clear of the
+// edge's fade; a taller box (the chat's window) shows less on the left (T.view: the frame's visible left and top),
+// and they move in with it
 function skyShift(T) {
-    return Math.max(0, (T.view ? T.view[0] : 30) - 30);
+    return 12 + Math.max(0, (T.view ? T.view[0] : 30) - 30);
 }
 
 // ---------------------------------------------------------------- behind him: the sky and what hangs in it
