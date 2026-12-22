@@ -89,7 +89,7 @@ Chosen by the user. The order: web search, DMS's weather, agenda and notificatio
 - [x] What came while you were away: a summary of the notifications you got, from DMS's notification history.
 - [x] The agenda and the tasks DMS already keeps (khal or DankCalendar): read them, in their own Agenda category (ask by default); creating events comes later.
 - [x] The weather DMS already fetches (its providers, its location), read through heyBMO's own IPC handler.
-- [ ] Briefs: the weather, the agenda, the tasks, the notifications (the mails once they exist), built from the tools above, not their own engine (plan: [docs/design/web-tools.md](docs/design/web-tools.md)).
+- [x] Briefs: the weather, the agenda, the tasks, the notifications (the mails once they exist), built from the tools above, not their own engine (plan: [docs/design/web-tools.md](docs/design/web-tools.md)).
   - [x] A Briefs page in the settings: presets ("Brief" first, more of your own), each source on or off and in your order, its phrases and a short command like `!b`, Try it now.
   - [x] Phrases, the short command and `/brief [name]` start one before the quick commands; `bmo brief [name]` in the terminal.
   - [x] Automatic: the first unlock of the day, a time on some days (the plugin, since the daemon sleeps); an Island activity and the chat's card; a phrase that clashes with a quick command refused on the page.
@@ -98,7 +98,7 @@ Chosen by the user. The order: web search, DMS's weather, agenda and notificatio
 - [x] A check for system updates, with the "T'es en manque hein !" gag (only with BMO in view); updating also updates the DMS plugins, never one with local changes.
 - [ ] Explaining a screenshot of a window or of an error.
 - [ ] Home Assistant for the smart home, once there is hardware to drive.
-- [ ] Web search, with its sources (plan and measurements: [docs/design/web-tools.md](docs/design/web-tools.md)). First in line.
+- [x] Web search, with its sources (plan and measurements: [docs/design/web-tools.md](docs/design/web-tools.md)).
   - [x] A "web" access category in Settings › Approvals, off by default; every call shows its source.
   - [x] `web_search` through BMO's own SearXNG: a podman container started on the first search and stopped when he sleeps; podman and its image in Dependencies.
   - [x] `web_read`: a page's clean text (Readability), no cookies, no LAN addresses unless you typed them.
