@@ -5,7 +5,7 @@ import { mkdir, mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { agendaText, askDms, type Ipc, weatherText } from '../src/tools/dms-data.ts';
+import { agendaText, askDms, type Ipc, weatherAct, weatherText } from '../src/tools/dms-data.ts';
 import { recent } from '../src/tools/notifications.ts';
 
 // answers each call in turn, the last one again once the list is used up
@@ -161,4 +161,20 @@ test('notifications: only those of the last hours, when asked', async () => {
     if (was === undefined) delete process.env.XDG_CACHE_HOME;
     else process.env.XDG_CACHE_HOME = was;
   }
+});
+
+test("weather: what the Island acts out comes from DMS's own numbers, and only from a weather that is there", () => {
+  assert.deepEqual(weatherAct(WEATHER), { type: 'weather', code: 61, wind: 12, day: true, temp: 4 });
+  // the temperature in the user's unit, as the reply gives it
+  assert.equal((weatherAct({ ...WEATHER, fahrenheit: true }) as { temp: number }).temp, 39);
+  assert.deepEqual(weatherAct({ ...WEATHER, w: { ...WEATHER.w, wCode: 0, wind: 52, isDay: false } }), {
+    type: 'weather',
+    code: 0,
+    wind: 52,
+    day: false,
+    temp: 4,
+  });
+  assert.equal(weatherAct({ state: 'loading' }), null);
+  assert.equal(weatherAct({ state: 'off' }), null);
+  assert.equal(weatherAct({ state: 'ok', w: { ...WEATHER.w, wCode: undefined } }), null);
 });

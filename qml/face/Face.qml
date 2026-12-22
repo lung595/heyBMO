@@ -14,6 +14,7 @@ import "skate.mjs" as Skate
 import "swap.mjs" as Swap
 import "swap-comic.mjs" as SwapComic
 import "tv.mjs" as Tv
+import "weather.mjs" as Weather
 
 // The open Island's face, drawn like the show in 2D: flat fills, black ink.
 // The box is projected, so it turns in volume, never like a card. This item runs the clocks, picks the pose
@@ -428,6 +429,12 @@ Item {
     property bool sweater: false
     // The rizz gag's line, for its comic bubble: the chat sets it before doAct("rizz")
     property string rizzLine: ""
+    // The weather act's scene (weather.mjs SCENES, picked by Weather.sceneFor): the chat sets it before
+    // doAct("weather"); weatherX: seconds into it at the last drawing, -1 when none plays (its props hidden)
+    property string weatherScene: ""
+    property real weatherX: -1
+    // the room over his item his frame gives the scene's sky (the chat's box: its top margin)
+    property real weatherAbove: 0
     // The skate act laid out (skate.mjs), the board knocked away on its own, and where his feet were then
     property var skatePlan: null
     property var looseBoard: null
@@ -470,10 +477,11 @@ Item {
             }
             return;
         }
-        // keys of his own win over a named move
+        // keys of his own win over a named move; the weather act plays its scene's
+        const wx = move === "weather" ? Weather.SCENES[weatherScene] ?? null : null;
         const tracks = Realism.tracksOf;
-        const own = tracks(keys);
-        act = own ? "keys" : move || "";
+        const own = tracks(wx ? wx.keys : keys);
+        act = wx ? "weather" : own ? "keys" : move || "";
         actMood = mood || "";
         actFrom = clock;
         const n = own || act === "fart" || act === "hey" || act === "rizz" ? 1 : Math.max(1, Math.min(Moves.MAX_TIMES, Math.floor(+times || 1)));
@@ -483,7 +491,7 @@ Item {
         actMain = actKeys ? actKeys.len : actOne * n;
         actTail = n >= Moves.DIZZY_FROM ? tracks(Acts.DIZZY_KEYS) : null;
         actLen = actMain + (actTail ? actTail.len : 0);
-        let hold = comic ? Moves.ACT_MOMENTS[act] ?? (own ? Moves.keyMoment(keys) : null) ?? (actMood === "surprised" ? Moves.ACT_MOMENTS.surprised : null) : null;
+        let hold = comic ? wx ? wx.hold : Moves.ACT_MOMENTS[act] ?? (own ? Moves.keyMoment(keys) : null) ?? (actMood === "surprised" ? Moves.ACT_MOMENTS.surprised : null) : null;
         // the rizz bubble says the line of the moment (none: no bubble)
         if (act === "rizz" && hold)
             hold = Object.assign({}, hold, {
@@ -865,6 +873,80 @@ Item {
         onTriggered: face.frame(Math.min(0.1, frameTime))
     }
 
+    // The weather act's sky and props behind him, then in front of him (weather.mjs), drawn in the scene's frame
+    // (his sheet at 40, 80 in 400 x 460) at its own size, the canvas scaled onto his sheet: Qt's canvas loses what
+    // ctx.transform draws after a ctx.scale, and the glasses and the static on his screen are drawn that way.
+    // T: his touch areas in that frame
+    readonly property real weatherK: Math.min(width / sheetWidth, height / sheetHeight)
+    function weatherPaint(c, front) {
+        const sc = Weather.SCENES[weatherScene];
+        // over: the last drawing stays while it fades out
+        if (!sc || weatherX < 0)
+            return;
+        const ctx = c.getContext("2d");
+        ctx.reset();
+        const k = weatherK, ox = width / 2 - 200 * k, oy = height / 2 - 260 * k;
+        const m = p => [(p[0] - ox) / k, (p[1] - oy) / k];
+        const T = {
+            "body": (touch.body || []).map(m),
+            "screenQuad": touch.screenQuad ? touch.screenQuad.map(m) : null,
+            "held": comic && !!holdNow(),
+            "panel": [48, 88, 304, 344],
+            // the frame's visible left and top: the sun and the moon keep clear of the box's edge
+            "view": [-ox / k, -(oy + weatherAbove) / k]
+        };
+        if (front)
+            Weather.drawFront(ctx, sc, weatherX, comic, T, 400, 460);
+        else
+            Weather.drawBack(ctx, sc, weatherX, comic, T, 400, 460);
+        // no card round it: what the weather brings fades out toward the edges of the room it has (his item and the
+        // room over it), so nothing stops on a line in the chat
+        const x0 = -ox / k, y0 = -(oy + weatherAbove) / k, w = width / k, h = (height + weatherAbove) / k, f = 16 / k;
+        ctx.globalCompositeOperation = "destination-in";
+        for (const across of [true, false]) {
+            const g = across ? ctx.createLinearGradient(x0, 0, x0 + w, 0) : ctx.createLinearGradient(0, y0, 0, y0 + h);
+            const e = f / (across ? w : h);
+            g.addColorStop(0, "rgba(0,0,0,0)");
+            g.addColorStop(e, "rgba(0,0,0,1)");
+            g.addColorStop(1 - e, "rgba(0,0,0,1)");
+            g.addColorStop(1, "rgba(0,0,0,0)");
+            ctx.fillStyle = g;
+            ctx.fillRect(x0, y0, w, h);
+        }
+        ctx.globalCompositeOperation = "source-over";
+    }
+    onPainted: {
+        if (weatherX >= 0) {
+            weatherBack.requestPaint();
+            weatherFront.requestPaint();
+        }
+    }
+    Item {
+        y: -face.weatherAbove
+        width: face.width
+        height: face.height + face.weatherAbove
+        clip: true
+        opacity: face.weatherX >= 0 ? 1 : 0
+        visible: opacity > 0
+        // (frozen, as in the tests: no fade, every frame the same)
+        Behavior on opacity {
+            enabled: face.playing
+            NumberAnimation {
+                duration: 250
+            }
+        }
+        Canvas {
+            id: weatherBack
+            x: face.width / 2 - 200 * face.weatherK
+            y: face.height / 2 - 260 * face.weatherK + face.weatherAbove
+            width: 400
+            height: 460
+            scale: face.weatherK
+            transformOrigin: Item.TopLeft
+            renderStrategy: Canvas.Threaded
+            onPaint: face.weatherPaint(weatherBack, false)
+        }
+    }
     Canvas {
         id: canvas
         anchors.fill: parent
@@ -930,7 +1012,37 @@ Item {
                 Body.draw(ctx, o);
             }
             face.touch = touch;
+            // the weather act's props go round this drawing, at its time (a comic drawing's, on twelfths)
+            const wa = face.act === "weather" ? face.actX() : -1;
+            face.weatherX = wa >= 0 && wa < face.actLen ? (face.comic ? Math.floor(wa * 12 + 1e-6) / 12 : wa) : -1;
             face.paintMs = Date.now() - t0;
+        }
+    }
+
+    Item {
+        y: -face.weatherAbove
+        width: face.width
+        height: face.height + face.weatherAbove
+        clip: true
+        opacity: face.weatherX >= 0 ? 1 : 0
+        visible: opacity > 0
+        // (frozen, as in the tests: no fade, every frame the same)
+        Behavior on opacity {
+            enabled: face.playing
+            NumberAnimation {
+                duration: 250
+            }
+        }
+        Canvas {
+            id: weatherFront
+            x: face.width / 2 - 200 * face.weatherK
+            y: face.height / 2 - 260 * face.weatherK + face.weatherAbove
+            width: 400
+            height: 460
+            scale: face.weatherK
+            transformOrigin: Item.TopLeft
+            renderStrategy: Canvas.Threaded
+            onPaint: face.weatherPaint(weatherFront, true)
         }
     }
 

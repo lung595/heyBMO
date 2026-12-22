@@ -25,7 +25,10 @@ Ideas, not promises, and no dates. The sections come in this order, each one bui
 - [x] Skateboarding: the board rolls in, BMO jumps on and does a trick on the spot when asked (ollie, kickflip, heelflip, shove-it, 360 flip, 180, manual, pivot) or a combo, and bails now and then (1 in 6).
 - [x] A dance when music plays: MPRIS says what plays (no listening for that), the beat of each song is heard once (about 6 s, on AC only) and kept; nine moves from the show's clip in sets of 8 or 16 beats, mirrored, front or three-quarters, with the song's energy; a video gets him sitting with its thumbnail on his screen, a new song shows its cover. A living GROOVE! panel in Spider-Verse.
 - [ ] Breakdance: toprock, footwork, freezes and power moves, once his moves are realistic and nothing morphs any more (the continuity and realism work comes first).
-- [ ] Weather scenes: asked, or in a brief, BMO acts the weather out (rain and his umbrella, sun, snow, wind, storm, fog), on the big face, with a sign in the bar and the Island; Smooth and Spider-Verse.
+- [x] Weather scenes: asked, or in a brief, BMO acts the weather out (rain and his umbrella, sun, snow, wind, storm, fog), on the big face, with a sign in the bar and the Island; Smooth and Spider-Verse.
+  - [x] The big face: 14 scenes of about 4 s from DMS's weather code, wind and day or night, the night ones with the moon (clear, clouds, wind); Settings › Appearance › Weather scenes; skipped in Do Not Disturb.
+  - [x] The closed Island: his small face, an animated icon and a short line ("Il pleut, 12°") while the chat is closed; `dms ipc call heybmo mini weather:CODE,WIND,DAY,TEMP` to try it.
+  - [x] The sign in the bar: the weather's icon in his corner, on a small dark tile, as long as the Island's pill.
 - [ ] Idle life: sleep and reactions to notifications are in the bar; tired when the battery runs low, more so under the critical threshold, is not yet.
 - [ ] Battery swap: when you plug in the charger under the DMS low-battery threshold, Bmo changes its batteries. New ones drop from the top, it opens the hatch on its back, throws the old ones away, powers off, reboots and smiles.
   - [x] The scene, version 2, rated 8/10: 10 s at 60 fps on the show's staging, ending with Bmo falling on his back onto the new batteries. Play it with `dms ipc call heybmo swap`.

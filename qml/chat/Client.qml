@@ -111,6 +111,8 @@ Scope {
     // bmo_act: a move for the face (tricks: skate's, or null; times: a named move in a row); recharge plays the
     // battery swap
     signal acted(string move, string mood, var keys, var tricks, int times)
+    // the weather tool read DMS's weather (its WMO code, wind in km/h, day or night): the face acts it out
+    signal weatherRead(int code, real wind, bool day)
     signal rechargeRequested
     // a greeting in Spider-Verse, now and then (daemon/src/hey.ts): the hey face
     signal heyRequested
@@ -452,6 +454,8 @@ Scope {
                 rechargeRequested();
             else
                 acted(ev.move, ev.mood, ev.keys, ev.tricks || null, ev.times || 1);
+        } else if (ev.type === "weather") {
+            weatherRead(ev.code, ev.wind, ev.day);
         } else if (ev.type === "hey") {
             heyRequested();
         } else if (ev.type === "rizz") {

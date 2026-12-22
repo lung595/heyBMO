@@ -236,6 +236,8 @@ Item {
     // his voice, for every face: a sentence's mouth (MiniFace.speak), and its end
     signal spoke(real at, var shapes, real len, string mood)
     signal hushed
+    // the weather tool just answered (the daemon's weather event: code, wind, day, temp): the Island shows it
+    signal weatherRead(var ev)
 
     // The daemon's turns, on its socket: a turn starts (he thinks, lit), it ends (a reply ready, if the chat is
     // not on screen), and his voice (lit while he talks). Only a few lines are read: the reply's text is never parsed
@@ -257,7 +259,11 @@ Item {
             spoke(said.at, said.shapes, said.len, said.mood);
             return;
         }
-        if (line.startsWith('{"type":"history"')) {
+        if (line.startsWith('{"type":"weather"')) {
+            try {
+                weatherRead(JSON.parse(line));
+            } catch (e) {} // a cut line: no sign
+        } else if (line.startsWith('{"type":"history"')) {
             const i = line.lastIndexOf('"busy":');
             thinking = i > 0 && line.startsWith("true", i + 7);
         } else if (line.startsWith('{"type":"user"')) {
@@ -314,7 +320,7 @@ Item {
         onConnectedChanged: {
             if (connected) {
                 // only the turns and the voice: no history, no config
-                write('{"type":"hello","history":"none","topics":["history","user","done","error","speaking","mouth"]}\n');
+                write('{"type":"hello","history":"none","topics":["history","user","done","error","speaking","mouth","weather"]}\n');
                 flush();
                 return retry.stop();
             }

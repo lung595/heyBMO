@@ -51,6 +51,8 @@ Item {
         property int picked: 0
         property var dropAt: null
         property int backs: 0
+        // the weather he just read (Weather.miniSign), as Plugin.qml's weatherSign; null: none
+        property var weatherSign: null
         function openFromMini() {
             opened++;
         }
@@ -101,6 +103,7 @@ Item {
             fakePlugin.picked = 0;
             fakePlugin.dropAt = null;
             fakePlugin.backs = 0;
+            fakePlugin.weatherSign = null;
             fakePlugin.store = {
                 "miniWakeDelay": 600,
                 "miniStyle": "smooth",
@@ -215,6 +218,34 @@ Item {
             tryVerify(() => bmo.lips && bmo.lips.name === "open", 500, "his mouth opens");
             fakePresence.hushed();
             verify(!bmo.lips);
+        }
+
+        // The weather he reads: its small icon in his corner while the plugin shows it, looping; gone with it; the
+        // LCD has none
+        function test_the_weather_he_reads_shows_in_his_corner() {
+            verify(!bmo.weatherShown);
+            fakePlugin.weatherSign = {
+                "scene": "rain",
+                "line": "Il pleut, 12°",
+                "mood": "content"
+            };
+            compare(bmo.weather.scene, "rain");
+            verify(bmo.weatherShown);
+            const at = bmo.weatherAt;
+            tryVerify(() => bmo.weatherAt !== at, 300, "the icon loops");
+            fakePlugin.store = {
+                "miniWakeDelay": 600,
+                "miniStyle": "pixel",
+                "comic": false
+            };
+            verify(!bmo.weatherShown, "none on the LCD");
+            fakePlugin.store = {
+                "miniWakeDelay": 600,
+                "miniStyle": "smooth",
+                "comic": false
+            };
+            fakePlugin.weatherSign = null;
+            verify(!bmo.weatherShown);
         }
 
         // Click only: resting never wakes him

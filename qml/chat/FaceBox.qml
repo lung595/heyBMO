@@ -64,6 +64,7 @@ Item {
         // his drawing sits high in its frame (room for the swap's jump): lowered to the box's middle
         anchors.fill: parent
         anchors.topMargin: 44
+        weatherAbove: anchors.topMargin
         // once he is up, a line in a bubble over him
         onScreenClicked: what => box.screenClicked(what)
         onFell: (reaction, upAt, what, hitAt) => {

@@ -13,6 +13,7 @@ import "settings"
 import "settings/entries.mjs" as Entries
 import "install"
 import "pill"
+import "face/weather.mjs" as Weather
 
 // heyBMO, the DMS daemon plugin, instantiated once. `dms ipc call heybmo toggle` (niri: Mod+Shift+B) shows
 // Bmo and his chat in the Island of the focused screen (IslandSlot), or brings back his own window. It also
@@ -60,8 +61,40 @@ Item {
         id: miniPresence
         settings: settings
         chatShown: root.showing || root.windowOpen
-        // his pill shows him speaking with the chat closed; Voice Off says nothing
-        voiceWatched: settings.voice !== "off"
+        // his pill shows him speaking with the chat closed, and the weather he reads; Voice Off and no weather
+        // scenes say nothing
+        voiceWatched: settings.voice !== "off" || settings.weatherScenes !== false
+        // the chat came on screen: its big face has the weather now, the Island's sign goes
+        onChatShownChanged: if (chatShown)
+            root.weatherSign = null
+    }
+    // The weather he just read, in the closed Island (Weather.miniSign: scene, line, mood) for about 4 s, longer
+    // while he speaks; none with the chat on screen (his big face acts it), in Do Not Disturb or with Weather
+    // scenes off
+    property var weatherSign: null
+    function showWeather(ev) {
+        if (settings.weatherScenes === false || SessionData.doNotDisturb || miniPresence.chatShown)
+            return;
+        const lang = settings.chatLang === "fr" || settings.chatLang === "en" ? settings.chatLang : Qt.locale().name.slice(0, 2);
+        weatherSign = Weather.miniSign(ev, lang);
+        if (weatherSign)
+            weatherGone.restart();
+    }
+    Connections {
+        target: miniPresence
+        // a running shell keeps the Presence type it loaded first: one from before this signal has none
+        ignoreUnknownSignals: true
+        function onWeatherRead(ev) {
+            root.showWeather(ev);
+        }
+    }
+    Timer {
+        id: weatherGone
+        interval: 4000
+        onTriggered: if (voice.voiced)
+            restart()
+        else
+            root.weatherSign = null
     }
     // BMO in the closed Island, by its clock, when Settings › Bar & Island puts him there (off: nothing loads)
     Loader {
@@ -86,7 +119,7 @@ Item {
         sheet: islandSheet
         // BMO speaking, in the closed Island, unless his window shows the chat (the Island's chat has it open)
         face: voicePill
-        folded: voice.voiced && !root.windowOpen
+        folded: (voice.voiced || !!root.weatherSign) && !root.windowOpen
         // after a detach, the chat is already the window's
         onReturned: if (!root.windowOpen)
             root.chat = null
@@ -104,7 +137,11 @@ Item {
     // the briefs that start by themselves: the first unlock of the day, a time (Settings › Briefs)
     BriefTriggers {
         id: briefTriggers
-        start: name => voiceKeys.brief(name)
+        // the brief starts the daemon: his faces and pill listen to it from then on (its weather sign)
+        start: name => {
+            miniPresence.reach();
+            voiceKeys.brief(name);
+        }
     }
 
     // Whether his pill shows in the closed Island: he speaks, or did a moment ago
@@ -117,6 +154,9 @@ Item {
         VoicePill {
             presence: miniPresence
             controller: island.faceController
+            // a running shell keeps the VoicePill type it loaded first: one from before the weather sign has no such property
+            Component.onCompleted: if ("weather" in this)
+                weather = Qt.binding(() => root.weatherSign)
             onStopAsked: miniPresence.hush()
             onChatAsked: root.show()
         }
@@ -141,6 +181,8 @@ Item {
         item.poseRate = Qt.binding(() => root.poseRate);
         item.comic = Qt.binding(() => settings.comic);
         item.danceMusic = Qt.binding(() => settings.danceMusic);
+        // (an older Settings type kept by a running shell has none: on)
+        item.weatherScenes = Qt.binding(() => settings.weatherScenes !== false);
         item.thinkDance = Qt.binding(() => settings.thinkDance);
         item.onAC = Qt.binding(() => !BatteryService.batteryAvailable || BatteryService.isPluggedIn);
         item.voice = Qt.binding(() => settings.voice);
@@ -310,7 +352,16 @@ Item {
             p.hovers = Math.max(0, p.hovers + (arg === "on" ? 1 : -1));
         else if (what === "seen")
             p.seen();
-        else if (what === "snap")
+        else if (what === "weather") {
+            // code,wind,day(1/0),temp: the closed Island's weather sign, as the weather tool would send it
+            const n = arg.split(",").map(Number);
+            showWeather({
+                "code": n[0],
+                "wind": n[1] || 0,
+                "day": n[2] !== 0,
+                "temp": n[3]
+            });
+        } else if (what === "snap")
             return snapMinis(arg);
         else if (what === "style" || what === "island" || what === "side" || what === "screens") {
             // in memory only: the saved settings stay as they are (and come back with the next change)

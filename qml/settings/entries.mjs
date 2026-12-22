@@ -69,6 +69,7 @@ export const ENTRIES = [
     entry("sync", "general", "", "sync", "One set of settings", "This page, DMS › Plugins › heyBMO and the chat (the model menu, /lang, /voice, /look) write the same settings. Change one and the others follow at once.", "sync dms plugin settings page same synchronise synchronisé"),
     // Appearance
     entry("motion", "appearance", "Look", "animation", "Look", "Smooth moves BMO at the screen's rate. Spider-Verse holds each drawing for 1/12 s, like the film.", "motion look style smooth spider-verse spiderverse 60 fps 12 drawings comic halftone animation frame rate apparence"),
+    entry("weatherScenes", "appearance", "Weather", "partly_cloudy_day", "Weather scenes", "When BMO reads the weather, for a question or a brief, he acts it out for about 4 s: rain and his umbrella, sun, snow, wind, storm, fog. Not in Do Not Disturb.", "weather scenes météo scène pluie parapluie soleil neige vent orage brouillard animation act"),
     entry("danceMusic", "appearance", "Dance", "music_note", "Dance to music", "While BMO shows, he dances on the beat of the song your player plays, and sits to watch a video. To learn a new song's tempo he listens once, about 6 s, only on AC: the sound is never saved or sent.", "dance music mpris player song beat tempo video tv cover danse musique"),
     entry("thinkDance", "appearance", "Dance", "hourglass_top", "Dance while thinking", "What BMO does while he works on a reply.", "dance thinking busy waiting reply loading danse réfléchir"),
     entry("winterOutfit", "appearance", "Outfit", "ac_unit", "Winter outfit", "From December to February BMO wears his winter sweater, in the Island, in his window and when you pick him up. He puts it on the first time he shows each winter, and takes it off in March.", "outfit winter clothes sweater jumper season christmas costume skin tenue hiver pull tricot noël habit"),
@@ -161,6 +162,7 @@ export const CHOICES = {
     shortcut: { last: "Where I left him", island: "Always the Island" },
     motion: { smooth: "Smooth", spiderverse: "Spider-Verse" },
     danceMusic: { true: "On", false: "Off" },
+    weatherScenes: { true: "On", false: "Off" },
     winterOutfit: { true: "On", false: "Off" },
     thinkDance: { off: "Off", busy: "Current dance", new: "New dance" },
     voice: { off: "Off", dictation: "When I dictate", always: "Always" },

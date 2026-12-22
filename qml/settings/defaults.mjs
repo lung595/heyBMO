@@ -13,6 +13,8 @@ export const DEFAULTS = {
     windowFloat: true,
     // he dances to the music that plays (MPRIS), and watches a video on his screen
     danceMusic: true,
+    // he acts the weather out when he reads it (face/weather.mjs)
+    weatherScenes: true,
     // he wears his winter sweater from December to February (face/sweater.mjs)
     winterOutfit: true,
     // while he works on a reply: "off", "busy" (the dance on the spot) or "new" (the music's dance, fixed tempo)

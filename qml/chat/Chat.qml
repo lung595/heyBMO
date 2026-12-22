@@ -1,7 +1,9 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import qs.Common
 import qs.Services
+import "../face/weather.mjs" as Weather
 import "exchanges.mjs" as Exchanges
 import "../music"
 import "../settings"
@@ -58,6 +60,8 @@ FocusScope {
     // Settings › Dance to music, and Dance while thinking ("off", "busy": the dance on the spot, "new": the
     // music's dance at a fixed tempo)
     property bool danceMusic: true
+    // Settings › Appearance › Weather scenes: he acts the weather out when the weather tool reads it
+    property bool weatherScenes: true
     property alias thinkDance: box.thinkDance
     // on AC (or no battery): he may listen to a new song to learn its tempo, and dances at the full frame rate
     property bool onAC: true
@@ -101,6 +105,18 @@ FocusScope {
             box.face.fall(1, 0, name.split(":")[1]);
         else
             box.face.play(name);
+    }
+    // The weather tool read DMS's weather: its scene on his face, unless turned off, in Do Not Disturb or where
+    // nobody sees him (a fullscreen app over the Island)
+    function weatherAct(code, wind, day) {
+        const scene = Weather.sceneFor(code, wind, day);
+        if (!scene || !weatherScenes || SessionData.doNotDisturb || !seen)
+            return;
+        box.face.weatherScene = scene;
+        doAct("weather", "");
+        // the reply's words wait for the scene, 4.2 s at most (guarded: a running shell may keep an older ReplyScreen)
+        if (typeof screen.hold === "function")
+            screen.hold(Math.min(4200, box.face.realAt(box.face.actLen) * 1000));
     }
     // skate: the tricks asked for; times: a named move in a row (Face.doAct)
     function doAct(move, mood, keys, skate, times) {
@@ -300,11 +316,25 @@ FocusScope {
                 ToastService.showInfo("Copied " + count + " messages");
         }
     }
+    // the weather the weather tool read, acted out. Not an onWeatherRead on Client: after a plugin update in a
+    // running shell, Qt keeps the old Client type and the chat would not load for a handler it lacks
+    Connections {
+        target: daemon
+        ignoreUnknownSignals: true
+        function onWeatherRead(code, wind, day) {
+            chat.weatherAct(code, wind, day);
+        }
+    }
     // a click on him stops what he sings or says (a reply, a text read aloud)
     Connections {
         target: box.face
         function onStopRequested() {
             daemon.hush();
+        }
+        // another act cut the weather scene: its held words show at once
+        function onActChanged() {
+            if (box.face.act !== "weather" && typeof screen.hold === "function")
+                screen.hold(0);
         }
     }
     Connections {

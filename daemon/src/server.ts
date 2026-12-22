@@ -11,7 +11,7 @@ import { exportChat } from '../../shared/export.ts';
 import { type ServerEvent, WIDGETS, type Widget } from '../../shared/protocol.ts';
 import { addInclude, check, isFn, niri, setCombo, setDefault, state as shortcutState } from '../../shared/shortcut.ts';
 import { seedSkills } from '../../shared/skills.ts';
-import { actEvent } from './act.ts';
+import { actEvent, weatherEvent } from './act.ts';
 import { Approvals } from './approvals.ts';
 import { Beat } from './beat.ts';
 import { checkBriefs } from './brief.ts';
@@ -348,6 +348,11 @@ export async function serve(): Promise<void> {
       case 'act':
         broadcast(actEvent(m));
         break;
+      case 'weather': {
+        const ev = weatherEvent(m);
+        if (ev) broadcast(ev);
+        break;
+      }
       case 'sing':
         conversation.sing(typeof m.song === 'string' ? m.song : 'random');
         break;

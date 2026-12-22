@@ -1,7 +1,7 @@
 // bmo_act's message, checked before it reaches the chats.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { actEvent, cleanKeys, cleanTimes, cleanTricks } from '../src/act.ts';
+import { actEvent, cleanKeys, cleanTimes, cleanTricks, weatherEvent } from '../src/act.ts';
 
 test('act keys: clamped, out-of-order and bad keys dropped, at most 24', () => {
   assert.equal(cleanKeys('nope'), undefined);
@@ -72,4 +72,28 @@ test('act times: a named move up to 5 times in a row, once for a scene, a gag, a
   for (const move of ['recharge', 'fart', 'rizz', 'skate', '']) assert.equal(times({ move, times: 4 }), undefined);
   assert.equal(times({ move: 'frontflip', times: 4, keys: [{ t: 1, flip: 6 }] }), undefined);
   assert.equal(cleanTimes('cartwheel', 99), 5);
+});
+
+test("weather: the weather tool's numbers for the Island's scene, checked; anything else dropped", () => {
+  assert.deepEqual(weatherEvent({ type: 'weather', code: 61, wind: 12.5, day: true, temp: -3.6, evil: 1 }), {
+    type: 'weather',
+    code: 61,
+    wind: 12.5,
+    day: true,
+    temp: -4,
+  });
+  // no temperature (an older tool): the scene still plays, the Island says no degrees
+  assert.deepEqual(weatherEvent({ code: 3, wind: 3, day: true }), { type: 'weather', code: 3, wind: 3, day: true });
+  assert.deepEqual(weatherEvent({ code: 3, wind: 3, day: true, temp: 'hot' }), {
+    type: 'weather',
+    code: 3,
+    wind: 3,
+    day: true,
+  });
+  assert.equal(weatherEvent({ code: 'rain', wind: 3, day: true }), null);
+  assert.equal(weatherEvent({ code: 1.5, wind: 3, day: true }), null);
+  assert.equal(weatherEvent({ code: 300, wind: 3, day: true }), null);
+  assert.equal(weatherEvent({ code: 3, wind: Number.NaN, day: true }), null);
+  assert.equal(weatherEvent({ code: 3, wind: -1, day: true }), null);
+  assert.equal(weatherEvent({ code: 3, wind: 3, day: 'yes' }), null);
 });

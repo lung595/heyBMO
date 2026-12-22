@@ -78,6 +78,57 @@ Window {
                 f.clock = 0.4;
             }
         },
+        // the weather act: his umbrella open in the rain, the sun's glasses on him, a Spider-Verse freeze in the snow
+        {
+            "name": "weather-rain",
+            "setup": f => {
+                f.t = 0.5;
+                f.weatherScene = "rain";
+                f.doAct("weather", "");
+                f.clock = 2.0;
+            }
+        },
+        {
+            "name": "weather-sun",
+            "setup": f => {
+                f.t = 0.5;
+                f.weatherScene = "sun";
+                f.doAct("weather", "");
+                f.clock = 1.9;
+            }
+        },
+        {
+            "name": "sv-weather-storm",
+            "setup": f => {
+                f.comic = true;
+                f.poseRate = 12;
+                f.t = 0.5;
+                f.weatherScene = "storm";
+                f.doAct("weather", "");
+                f.clock = 1.0;
+            }
+        },
+        // at night clouds and wind keep the moon and the night sky, never the sun
+        {
+            "name": "weather-nightclouds",
+            "setup": f => {
+                f.t = 0.5;
+                f.weatherScene = "nightclouds";
+                f.doAct("weather", "");
+                f.clock = 3.3;
+            }
+        },
+        {
+            "name": "sv-weather-nightwind",
+            "setup": f => {
+                f.comic = true;
+                f.poseRate = 12;
+                f.t = 0.5;
+                f.weatherScene = "nightwind";
+                f.doAct("weather", "");
+                f.clock = 1.9;
+            }
+        },
         {
             "name": "frontflip-x5",
             "setup": f => {
