@@ -3,6 +3,12 @@
 All notable changes to Bmo are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.11.1 - 2026-12-22
+
+### Changed
+
+- The roadmap shows what shipped: web search with its sources and the briefs are ticked.
+
 ## 0.11.0 - 2026-12-22
 
 ### Added
