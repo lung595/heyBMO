@@ -24,6 +24,7 @@ Ideas, not promises, and no dates. The sections come in this order, each one bui
 - [x] Knocked over by a hard grab while he moves: seven falls, he gets up by himself with a line he says aloud.
 - [x] Skateboarding: the board rolls in, BMO jumps on and does a trick on the spot when asked (ollie, kickflip, heelflip, shove-it, 360 flip, 180, manual, pivot) or a combo, and bails now and then (1 in 6).
 - [x] A dance when music plays: MPRIS says what plays (no listening for that), the beat of each song is heard once (about 6 s, on AC only) and kept; nine moves from the show's clip in sets of 8 or 16 beats, mirrored, front or three-quarters, with the song's energy; a video gets him sitting with its thumbnail on his screen, a new song shows its cover. A living GROOVE! panel in Spider-Verse.
+- [ ] A frame rate limit for everything of BMO's that moves (his face, the bar, the Island, the chat), so nothing runs at the screen's full rate (120 fps seen while dictating). Start with dictation: find what redraws at 120 fps, cap it, and measure before and after.
 - [ ] Breakdance: toprock, footwork, freezes and power moves, once his moves are realistic and nothing morphs any more (the continuity and realism work comes first).
 - [x] Weather scenes: asked, or in a brief, BMO acts the weather out (rain and his umbrella, sun, snow, wind, storm, fog), on the big face, with a sign in the bar and the Island; Smooth and Spider-Verse.
   - [x] The big face: 14 scenes of about 4 s from DMS's weather code, wind and day or night, the night ones with the moon (clear, clouds, wind); Settings › Appearance › Weather scenes; skipped in Do Not Disturb.
@@ -110,7 +111,9 @@ Chosen by the user. The order: web search, DMS's weather, agenda and notificatio
 - [x] Spoken replies in BMO's own English voice (a fan-made Piper model in `assets/voice`, run locally), whichever brain answers, with lip sync; Settings › Voice: Off, Dictation or Always.
 - [x] A mouth in sync with his voice: ten shapes timed on the real sounds (both voices, the recorded lines, the interjection takes), ahead of the sound as in animation, in the sentence's mood, on the big face, the bar's and the Island's, following the output's latency.
 - [ ] Lip sync checked by ear on Bluetooth earphones: it follows PipeWire's report, not yet heard on a real pair.
-- [ ] A French voice: not planned for now (BMO speaks English, the screen keeps your language).
+- [ ] An expressive voice in French and in English that costs nothing to use, with the same BMO timbre in both.
+  - Mistral's Voxtral Mini TTS 3.1 (21 December 2026, public preview) was the first idea: 39 languages, emotion tags, voice cloning. But it is a paid API ($13 per million characters) and no open weights were found, so it does not fit unless a free way to use it turns up.
+  - Otherwise a local model, fast enough on an Arc B390 (the expressive voice takes about 5.5 s a sentence there).
 - [x] The expressive voice on Intel (XPU) and AMD (ROCm) GPUs too; Auto keeps Piper where it is slow (an Arc B390: ~5 s a sentence).
 - [x] A more expressive voice on a CUDA GPU: Chatterbox (M3) for the sentences, fish-speech takes for the interjections, checked by whisper; Piper stays the light voice.
 - [ ] A faster expressive voice: its first sound sooner.
