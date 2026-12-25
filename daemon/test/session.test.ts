@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { BRAIN_DIR } from '../src/config.ts';
+import { systemPrompt } from '../src/prompt.ts';
 import { ClaudeSession, claudeArgs, claudeEnv } from '../src/session.ts';
 
 test('reply language: fr and en tip unclear words, auto and junk keep the plain line', () => {
@@ -25,6 +26,16 @@ test('every reply starts with the spoken English block, and the reply language r
   assert.match(p, /The block is always in English/);
   assert.match(p, /French unless they clearly use another/);
   assert.match(p, /You are BMO/);
+});
+
+test("the spoken block's language follows Settings › Spoken language, English by default", () => {
+  const p = (spoken?: 'fr' | 'en' | 'auto') => systemPrompt('fr', { spoken });
+  assert.equal(p(), p('en'));
+  assert.match(p('en'), /The block is always in English[\s\S]*The block stays English\./);
+  assert.match(p('fr'), /The block is always in French[\s\S]*BMO a mis la musique en pause[\s\S]*stays French\./);
+  assert.match(p('auto'), /language of the screen's text when that is French or English/);
+  for (const l of ['fr', 'auto'] as const) assert.doesNotMatch(p(l), /always in English|stays English/);
+  for (const l of ['en', 'fr', 'auto'] as const) assert.doesNotMatch(p(l), /\{\{/);
 });
 
 test('a saved session is resumed, a new one gets its id, fast lowers the effort', () => {

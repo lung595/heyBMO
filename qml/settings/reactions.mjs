@@ -19,6 +19,7 @@ const EXPRESSIVE = {
     m3: "M3 voice",
     fish: "Fish voice",
     fast: "Fast voice",
+    voxcpm2: "VoxCPM2 voice",
 };
 const SIGN_TEXT = { pill: "A mic pill under him", glow: "A glow on his screen", both: "A mic pill and a glow" };
 const TRUST = {
@@ -74,7 +75,13 @@ export function reaction(key, value, ctx) {
                 talk: true,
                 bubble: HELLO[value] ?? "Hi!",
                 title: "Replies in " + (LANG[value] ?? value),
-                sub: "His voice stays English",
+                sub: "On his screen",
+            };
+        case "speakLang":
+            return {
+                talk: true,
+                title: "Speaks " + (LANG[value] ?? value),
+                sub: value === "en" ? "Aloud, with every voice" : "French with the VoxCPM2 voice",
             };
         case "voiceLang":
             return {

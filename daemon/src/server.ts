@@ -137,7 +137,11 @@ export async function serve(): Promise<void> {
     idle: () => {
       const c = conversation.config();
       return {
-        wanted: wantPrefill(c.voice, c.voiceEngine, machine(c.expressiveVoice)) && !prefilled(),
+        // (not for VoxCPM2, whose loads fill the cache as they come)
+        wanted:
+          c.expressiveVoice !== 'voxcpm2' &&
+          wantPrefill(c.voice, c.voiceEngine, machine(c.expressiveVoice)) &&
+          !prefilled(),
         voice: speaker.loaded === 'expressive',
         localAI: brains.local.awake(),
         busy: conversation.busy,
@@ -375,7 +379,7 @@ export async function serve(): Promise<void> {
               });
             break;
           }
-          conversation.warmVoice();
+          conversation.warmVoice(true);
         }
         dictation.handle(m, from);
         break;

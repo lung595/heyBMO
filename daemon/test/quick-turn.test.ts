@@ -1,5 +1,6 @@
 // A quick command inside the conversation: done through bmo-pc without the model, kept and shown like a reply
-// (by "quick command", no tokens), and the next model turn is told what it did.
+// (by "quick command", no tokens), and the next model turn is told what it did. And the language of what he says
+// aloud (Settings › Spoken language), for a quick command and for a model's reply.
 import assert from 'node:assert/strict';
 import { mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -50,6 +51,9 @@ async function open(quick: boolean, speaker = silent) {
     vision: () => true,
     price: () => null,
     window: () => 0,
+    menu: () => [],
+    providers: () => [],
+    overrides: () => ({}),
     brain: () => brain,
     snapshot: () => ({ claude: brain.snapshot() }),
     reset: () => brain.reset(),
@@ -102,7 +106,8 @@ async function open(quick: boolean, speaker = silent) {
     });
     await tick();
   };
-  return { conv, evs, lines, calls, say, reply, fail };
+  const delta = (text: string) => on.delta(text);
+  return { conv, evs, lines, calls, say, reply, fail, delta };
 }
 
 test('a plain order is done without the model; the next model turn reads what it did', async () => {
@@ -223,4 +228,100 @@ test('a reply to the bmo terminal is never said aloud, whatever Settings › Voi
   // the Island's next message is said again
   await c.say('et demain ?');
   assert.ok(said.includes('begin') || said.includes('warm'));
+});
+
+// what the voice was given, each sentence with its language
+async function heard(speakLang?: string) {
+  const said: string[] = [];
+  const add = (_id: string, s: string, _mood?: string, lang?: string) => said.push(`${lang}: ${s}`);
+  const c = await open(true, { ...silent, add: add as typeof silent.add });
+  c.conv.set({ voice: 'always', ...(speakLang ? { speakLang } : {}) });
+  // what one turn said
+  const turn = async (text: string, reply?: string) => {
+    said.length = 0;
+    await c.say(text);
+    if (reply) await c.reply(reply);
+    return [...said];
+  };
+  return { ...c, said, turn };
+}
+
+test('Spoken language, English by default: as before, a French sentence stays unsaid', async () => {
+  const c = await heard();
+  assert.equal(c.conv.config().speakLang, 'en');
+  assert.deepEqual(await c.turn('coupe le bluetooth'), ['en: Bluetooth is off!']);
+  assert.deepEqual(await c.turn('ça va ?', '<say>BMO is very happy today.</say>Ça va !'), [
+    'en: BMO is very happy today.',
+  ]);
+  assert.deepEqual(await c.turn('ça va ?', '<say>BMO est très content de te voir.</say>Ça va !'), []);
+  assert.deepEqual(await c.turn('ça va ?', 'Je vais bien. Et toi ?'), []);
+});
+
+test("Spoken language, Auto: a quick command and a reply are said in the reply's language", async () => {
+  const c = await heard('auto');
+  assert.deepEqual(await c.turn('coupe le bluetooth'), ['fr: Bluetooth coupé.']);
+  assert.deepEqual(await c.turn('ça va ?', '<say>BMO est très content de te voir.</say>Ça va !'), [
+    'fr: BMO est très content de te voir.',
+  ]);
+  // nothing tells the language of so few words: the user's
+  assert.deepEqual(await c.turn('ça va ?', '<say>Super !</say>Ça va !'), ['fr: Super !']);
+  assert.deepEqual(await c.turn('how are you?', '<say>Super!</say>Great!'), ['en: Super!']);
+  // a block in another language than the text's is said in its own
+  assert.deepEqual(await c.turn('ça va ?', '<say>BMO is very happy today.</say>Ça va !'), [
+    'en: BMO is very happy today.',
+  ]);
+  // both in one block: each sentence in its own, however short
+  assert.deepEqual(await c.turn('ça va ?', "<say>C'est fait. The music is paused. Je suis là.</say>Voilà."), [
+    "fr: C'est fait.",
+    'en: The music is paused.',
+    'fr: Je suis là.',
+  ]);
+  // no block: the first sentence, French too; a reply in a third language says nothing of it
+  assert.deepEqual(await c.turn('ça va ?', 'Je vais bien. Et toi ?'), ['fr: Je vais bien.']);
+  assert.deepEqual(await c.turn('¿qué tal?', 'La música está en pausa.'), []);
+});
+
+test('French with no voice for it: he does not even begin, so a line or a song goes on; the text shows', async () => {
+  const log: string[] = [];
+  const c = await open(true, {
+    ...silent,
+    warm: (speaks?: boolean) => void log.push(`warm ${speaks}`),
+    begin: () => {
+      log.push('begin');
+      return 'u';
+    },
+    says: (lang: string) => lang === 'en',
+  } as typeof silent);
+  c.conv.set({ voice: 'always', speakLang: 'auto' });
+  await c.say('coupe le bluetooth');
+  // a voice that made way comes back for a French reply, not right before an English one
+  assert.deepEqual(log, ['warm false']);
+  assert.equal((c.evs.findLast((e) => e.type === 'done') as { text: string }).text, 'Bluetooth coupé.');
+  await c.say('how are you?');
+  await c.reply('<say>BMO is very happy today.</say>Great!');
+  assert.deepEqual(log.slice(1), ['warm true', 'begin']);
+});
+
+test('Spoken language, Français: a quick command says it in French, whatever the reply is in', async () => {
+  const c = await heard('fr');
+  assert.deepEqual(await c.turn('turn off bluetooth'), ['fr: Bluetooth coupé.']);
+  assert.equal((c.evs.findLast((e) => e.type === 'done') as { text: string }).text, 'Bluetooth coupé.');
+  c.conv.set({ chatLang: 'en' });
+  assert.deepEqual(await c.turn('turn off bluetooth'), ['fr: Bluetooth coupé.']);
+  assert.equal((c.evs.findLast((e) => e.type === 'done') as { text: string }).text, 'Bluetooth off.');
+});
+
+test('Spoken language changed while he speaks: the rest of the reply takes it, an odd value changes nothing', async () => {
+  const c = await heard('auto');
+  await c.say('raconte');
+  c.delta('<say>Il était une fois un petit robot vert. ');
+  c.conv.set({ speakLang: 'en' });
+  c.conv.set({ speakLang: 'de' });
+  c.delta('Il aimait les jeux et la musique de la maison. ');
+  await c.reply('And he was happy with all his friends.</say>Fin.');
+  assert.deepEqual(c.said, [
+    'fr: Il était une fois un petit robot vert.',
+    'en: And he was happy with all his friends.',
+  ]);
+  assert.equal(c.conv.config().speakLang, 'en');
 });

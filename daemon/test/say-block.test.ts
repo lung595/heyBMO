@@ -1,15 +1,7 @@
 // The <say> block taken out of a streamed reply, the spoken sentences, and what Piper reads.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import {
-  fallbackLine,
-  looksEnglish,
-  looksFrench,
-  SayFilter,
-  Sentences,
-  speakable,
-  splitSay,
-} from '../src/say-block.ts';
+import { clearLang, fallbackLine, looksEnglish, SayFilter, Sentences, speakable, splitSay } from '../src/say-block.ts';
 
 const REPLY = '<say>Hi! BMO is here. The Wi-Fi is on.</say>\n\nSalut ! Le Wi-Fi est activé, `nmcli` le dit.';
 
@@ -146,13 +138,43 @@ test('the fallback: a short first English sentence, else nothing', () => {
   assert.equal(looksEnglish('Your Wi-Fi is on and the screen is bright.'), true);
   assert.equal(looksEnglish('Ton Wi-Fi est activé et la luminosité est à fond.'), false);
   assert.equal(looksEnglish('Salut ! Le son est à 30 %.'), false);
-  // a block a small model wrote in French is not said; short English lines and names are
-  assert.equal(looksFrench('BMO a mis la musique en pause !'), true);
-  assert.equal(looksFrench("C'est l'heure de la musique !"), true);
-  assert.equal(looksFrench('Okay!'), false);
-  assert.equal(looksFrench('Done! BMO paused the music.'), false);
-  assert.equal(looksFrench('Playing Minecraft Volume Alpha by C418!'), false);
   assert.equal(fallbackLine('Your Wi-Fi is on. Run `nmcli` to see it.'), 'Your Wi-Fi is on.');
   assert.equal(fallbackLine('Le Wi-Fi est activé. Tu veux autre chose ?'), '');
   assert.equal(fallbackLine(`The ${'very '.repeat(40)}long sentence is here.`), '');
+  // when he speaks French too: a short first French sentence, and no other language taken for it
+  assert.equal(fallbackLine('Le Wi-Fi est activé. Tu veux autre chose ?', true), 'Le Wi-Fi est activé.');
+  assert.equal(fallbackLine('Lance `nmcli` pour voir. Voilà.', true), 'Lance ça pour voir.');
+  assert.equal(fallbackLine('Your Wi-Fi is on. Run `nmcli` to see it.', true), 'Your Wi-Fi is on.');
+  assert.equal(fallbackLine('La música está en pausa. Que descanses.', true), '');
+  assert.equal(fallbackLine('Die Musik ist in der Pause.', true), '');
+});
+
+test("a sentence's language: its small words tell, a word both share or a name does not", () => {
+  for (const s of [
+    'BMO a mis la musique en pause !',
+    "C'est l'heure de la musique !",
+    'C’est prêt.',
+    'Connecté !',
+    'On a gagné la partie.',
+  ])
+    assert.equal(clearLang(s), 'fr', s);
+  for (const s of ['Done! BMO paused the music.', 'Here is the café you like.', 'It is on my screen.'])
+    assert.equal(clearLang(s), 'en', s);
+  // a title is not the sentence's language
+  assert.equal(clearLang('Je mets The Dark Side of the Moon !'), 'fr');
+  assert.equal(clearLang('Here is La Vie en Rose!'), 'en');
+  for (const s of [
+    'BMO lance The Dark Side of the Moon !',
+    'Okay!',
+    'Pause.',
+    'Playing Minecraft Volume Alpha by C418!',
+  ])
+    assert.equal(clearLang(s), null, s);
+});
+
+test('sentences: French and English never go together, short as they are', () => {
+  const s = new Sentences(8, 4);
+  assert.deepEqual(s.push("C'est fait. The music is paused. Okay! "), ["C'est fait."]);
+  assert.deepEqual(s.push("J'attends. "), ['The music is paused. Okay!']);
+  assert.deepEqual(s.flush(), ["J'attends."]);
 });

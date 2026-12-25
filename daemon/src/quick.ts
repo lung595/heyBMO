@@ -12,26 +12,29 @@ import { failureOf, type Guides, isTimer, readGuides, type TargetGuide } from '.
 import type { Lang, Move, Widget } from '../../shared/protocol.ts';
 import { savePrivate } from '../../shared/trust.ts';
 import { DATA_HOME } from './config.ts';
+import { ONES as FRENCH_ONES, TENS as FRENCH_TENS } from './french.ts';
 import { ONES, pair, type SpokenMood, TENS, inWords as words } from './say-block.ts';
 
 export type QuickLang = 'fr' | 'en';
 // a tool's answer: ok false when it failed or was refused
 export type Call = (tool: string, args: Record<string, unknown>) => Promise<{ ok: boolean; text: string }>;
-// screen: what the chat shows (the reply language); say: his English line for the voice; mood: how the expressive
-// voice says it
-export type Outcome = { screen: string; say: string; mood: SpokenMood };
+// screen: what the chat shows (the reply language); say, sayFr: his line for the voice, in English and in French
+// (Settings › Spoken language); mood: how the expressive voice says it
+export type Outcome = { screen: string; say: string; sayFr: string; mood: SpokenMood };
 export type Quick = { lang: QuickLang; run: (call: Call) => Promise<Outcome | null> };
 // what a matched order does, in the language the reply is written in
 type Act = (lang: QuickLang, call: Call) => Promise<Said | null>;
 
 // a line, or a few to pick from at random so the same order does not always get the same words
 type Line = string | string[];
-type Texts = [fr: Line, en: Line, say: Line];
+// sayFr: only where the French of the screen does not suit the voice (a list, a table, an error)
+type Texts = [fr: Line, en: Line, say: Line, sayFr?: Line];
 // an outcome before its lines are picked; open: the cached openers that fit it (opened), by default its mood's
-type Said = { screen: Line; say: Line; mood: SpokenMood; open: string[] };
+type Said = { screen: Line; say: Line; sayFr: Line; mood: SpokenMood; open: string[] };
 const pick = (lang: QuickLang, t: Texts, mood: SpokenMood = 'happy', open = OPENERS[mood] ?? []): Said => ({
   screen: lang === 'fr' ? t[0] : t[1],
   say: t[2],
+  sayFr: t[3] ?? t[0],
   mood,
   open,
 });
@@ -79,13 +82,19 @@ function failed(lang: QuickLang, text: string): Said {
         `Tu as gardé ta valeur (${kept[1]}), je n'y touche plus.`,
         `You kept your value (${kept[1]}): I will not touch it again.`,
         'You kept your value, so BMO left it.',
+        "Tu as gardé ta valeur, alors je n'y touche plus.",
       ],
       'neutral',
     );
   const line = text.split('\n')[0].slice(0, 200);
   return pick(
     lang,
-    [`Je n'ai pas pu : ${line}`, `I could not do it: ${line}`, 'Oh no, BMO could not do it. It is on my screen.'],
+    [
+      `Je n'ai pas pu : ${line}`,
+      `I could not do it: ${line}`,
+      'Oh no, BMO could not do it. It is on my screen.',
+      "Oh non, je n'ai pas réussi. C'est écrit sur mon écran.",
+    ],
     'sad',
   );
 }
@@ -234,6 +243,7 @@ const music =
         [`Je lance « ${m[1]} » (${fr}).`, `C'est parti pour « ${m[1]} » (${fr}) !`],
         [`Playing “${m[1]}” (${en}).`, `Here comes “${m[1]}” (${en})!`],
         [`Here comes ${m[1]}!`, `BMO is playing ${m[1]}!`],
+        [`Je lance ${m[1]} !`, `C'est parti pour ${m[1]} !`],
       ],
       'excited',
     );
@@ -354,6 +364,7 @@ const songOf = (what: string): Act | null => {
             ? [`${name}, here we go!`, `One, two, three… ${name}!`]
             : ['Here comes a Christmas song!', 'A Christmas song, just for you!'],
       say: '',
+      sayFr: '',
       mood: 'excited',
       open: [],
     };
@@ -436,6 +447,7 @@ const wifi =
           `Pour l'IP fixe ${ip}${ssid ? ` sur ${ssid}` : ''}, quelle passerelle (l'adresse de ta box, souvent ${net}.1 ou ${net}.254) ? Je mettrai le masque /24.`,
           `For the fixed IP ${ip}${ssid ? ` on ${ssid}` : ''}, which gateway (your router's address, often ${net}.1 or ${net}.254)? I will use a /24 mask.`,
           'Which gateway should BMO use? It is on my screen.',
+          "Quelle passerelle ? Regarde sur mon écran, c'est l'adresse de ta box.",
         ],
         'question',
       );
@@ -450,6 +462,7 @@ const wifi =
           `Quel réseau ? Je vois : ${names.join(', ')}.`,
           `Which network? I see: ${names.join(', ')}.`,
           'Which network? They are on my screen.',
+          'Quel réseau ? Ils sont sur mon écran.',
         ],
         'question',
       );
@@ -458,6 +471,7 @@ const wifi =
       [`Connecté à ${ssid}.`, `Et hop, connecté à ${ssid} !`, `${ssid} : c'est bon, on est connectés.`],
       [`Connected to ${ssid}.`, `Boop, connected to ${ssid}!`, `${ssid}: we are online.`],
       ['Connected!', 'We are online!', 'BMO found the internet!'],
+      ["C'est connecté !", 'On est en ligne !', 'BMO a trouvé Internet !'],
     ])(lang, call);
   };
 
@@ -480,6 +494,7 @@ const device =
           `Lequel : ${fit.map((d) => d.name).join(' ou ')} ?`,
           `Which one: ${fit.map((d) => d.name).join(' or ')}?`,
           'Which one? They are on my screen.',
+          'Lequel ? Ils sont sur mon écran.',
         ],
         'question',
       );
@@ -492,6 +507,7 @@ const device =
           [`${name} déconnecté.`, `${name} déconnecté, à plus !`],
           [`${name} disconnected.`, `${name} disconnected, see you!`],
           ['Disconnected!', 'Bye bye, friend!'],
+          ["C'est déconnecté.", 'Déconnecté, à plus !'],
         ],
         'neutral',
       )(lang, call);
@@ -499,6 +515,7 @@ const device =
       [`${name} connecté.`, `${name} connecté, on est copains !`, `Et hop, ${name} connecté !`],
       [`${name} connected.`, `${name} connected, we are pals now!`, `Boop, ${name} connected!`],
       ['Connected!', 'We are pals now!', 'Connected, friend!'],
+      ["C'est connecté !", 'Connecté, on est copains !'],
     ])(lang, call);
   };
 
@@ -514,6 +531,7 @@ const output =
       [`Le son sort sur ${to}.`, `Hop, le son passe sur ${to}.`],
       [`Sound goes to ${to}.`, `Boop, sound now plays on ${to}.`],
       ['Sound switched!', 'The sound moved!'],
+      ['Le son a changé de place !', 'Et hop, le son passe ailleurs !'],
     ])(lang, call);
   };
 
@@ -601,6 +619,7 @@ const updates: Act = async (lang, call) => {
       bad
         ? `${words(done)} updated, but ${words(bad)} failed. The list is on my screen.`
         : `${words(done)} updated!${restart ? ' BMO thinks the PC needs a little restart.' : ''} The list is on my screen.`,
+      `${fr} La liste est sur mon écran.`,
     ],
     bad ? 'sad' : 'proud',
   );
@@ -660,18 +679,13 @@ const widgetOf = (what: string): Act | null => {
 
 // Numbers said in words, French and English (a timer's minutes and hours)
 const NUMBER_WORDS: Record<string, number> = Object.fromEntries([
-  ...'zero un deux trois quatre cinq six sept huit neuf dix onze douze treize quatorze quinze seize'
-    .split(' ')
-    .map((w, i) => [w, i]),
+  ...FRENCH_ONES.slice(0, 17).map((w, i) => [w, i]),
+  ['zero', 0],
   ...ONES.map((w, i) => [w, i]),
   ['une', 1],
   ['a', 1],
   ['an', 1],
-  ['vingt', 20],
-  ['trente', 30],
-  ['quarante', 40],
-  ['cinquante', 50],
-  ['soixante', 60],
+  ...FRENCH_TENS.slice(2).map((w, i) => [w, 20 + 10 * i]),
   ...TENS.slice(2).map((w, i) => [w, 20 + 10 * i]),
 ]);
 const WORDS_RE = Object.keys(NUMBER_WORDS)
@@ -1009,6 +1023,7 @@ const reminder =
             `${came[0]} et ton minuteur y est passé : il reste ${clock(left)}${fr}. Le rappel de secours est annulé.`,
             `${came[1]} and your timer moved into it: ${clock(left)} left${en}. The backup reminder is off.`,
             `Sands is here! ${said(left)} left in the hourglass.`,
+            `Sands est là ! Il reste ${clock(left)} au sablier.`,
           ],
           'proud',
           ['Good news!'],
@@ -1022,6 +1037,7 @@ const reminder =
         `${head[0]} : je t'envoie une notification dans ${clock(secs)}${fr}.${end[0]}`,
         `${head[1]}: I will send you a notification in ${clock(secs)}${en}.${end[1]}`,
         `No hourglass here, so BMO will ping you in ${said(secs)}.`,
+        `Pas de sablier ici, alors BMO te prévient dans ${clock(secs)}.`,
       ],
       'neutral',
     );
@@ -1070,6 +1086,7 @@ const timerStart = (what: string, ordered: boolean): Act | null => {
           `Sands dit qu'il a démarré, mais je ne le vois pas dans ses minuteurs : ${answer(r.text)}`,
           `Sands says it started, but I do not see it in its timers: ${answer(r.text)}`,
           'Hmm, BMO cannot see the timer. It is on my screen.',
+          "Hmm, je ne vois pas le minuteur. C'est écrit sur mon écran.",
         ],
         'sad',
       );
@@ -1126,6 +1143,7 @@ const timerAdd = (amount: string, unit: string, minus: boolean): Act | null => {
           `Aucun minuteur en cours, rien à ${minus ? 'raccourcir' : 'rallonger'}. Dis « minuteur ${Math.abs(n)} min » pour en lancer un.`,
           `No timer running, nothing to change. Say "timer ${Math.abs(n)} min" to start one.`,
           'There is no timer running.',
+          'Aucun minuteur en cours.',
         ],
         'neutral',
       );
@@ -1136,6 +1154,7 @@ const timerAdd = (amount: string, unit: string, minus: boolean): Act | null => {
           'Pas changé : un minuteur ne descend pas sous 0:10 et dure au plus 100 h.',
           'Not changed: a timer never goes under 0:10 nor over 100 hours.',
           'BMO cannot stretch the sand that far.',
+          'BMO ne peut pas étirer le sable jusque-là.',
         ],
         'sad',
       );
@@ -1146,6 +1165,7 @@ const timerAdd = (amount: string, unit: string, minus: boolean): Act | null => {
       `${sign}${Math.abs(n)} min${now ? ` : il reste ${left(now.remaining)}` : ''}.`,
       `${sign}${Math.abs(n)} min${now ? `: ${left(now.remaining)} left` : ''}.`,
       `${words(Math.min(Math.abs(n), 99))} ${n > 0 ? 'more' : 'fewer'} minute${Math.abs(n) === 1 ? '' : 's'}!`,
+      `${Math.abs(n)} min de ${n > 0 ? 'plus' : 'moins'} !`,
     ]);
   };
 };
@@ -1176,6 +1196,7 @@ const timerStop =
         'Minuteur annulé. Dis « remets le minuteur » dans les 5 s pour le récupérer.',
         'Timer cancelled. Say "undo the timer" within 5 s to bring it back.',
         'Timer cancelled.',
+        'Minuteur annulé.',
       ],
       'neutral',
     );
@@ -1242,14 +1263,14 @@ const timerStatus =
         : `${fr ? 'il reste ' : ''}${left(x.remaining)}${fr ? ' pour' : ' left for'} ${x.label}${x.phase === 'paused' ? (fr ? ' (en pause)' : ' (paused)') : ''}`;
     const up = (s: string) => `${s.charAt(0).toUpperCase()}${s.slice(1)}${/[!?.]$/.test(s) ? '' : '.'}`;
     const next = list.find((x) => x.phase !== 'ringing') ?? list[0];
+    const minutes = Math.max(60, Math.round(next.remaining / 60) * 60);
     return pick(
       lang,
       [
         up(list.map((x) => one(x, true)).join(' ; ')),
         up(list.map((x) => one(x, false)).join('; ')),
-        next.phase === 'ringing'
-          ? 'The timer is ringing!'
-          : `${said(Math.max(60, Math.round(next.remaining / 60) * 60))} left on the timer.`,
+        next.phase === 'ringing' ? 'The timer is ringing!' : `${said(minutes)} left on the timer.`,
+        next.phase === 'ringing' ? 'Le minuteur sonne !' : `Il reste ${clock(minutes)} au minuteur.`,
       ],
       next.phase === 'ringing' ? 'excited' : 'neutral',
     );
@@ -1755,7 +1776,10 @@ export function matchQuick(text: string, reply: Lang = 'auto', rand: () => numbe
         const said = await run(lang, call);
         if (!said) return null;
         const screen = choose(said.screen, rand);
-        return { screen, say: opened(choose(said.say, rand), said.open, rand()), mood: said.mood };
+        const say = opened(choose(said.say, rand), said.open, rand());
+        // the words of the screen when it shows French, not another of its lines
+        const sayFr = said.sayFr === said.screen ? screen : choose(said.sayFr, rand);
+        return { screen, say, sayFr, mood: said.mood };
       },
     };
   }

@@ -110,7 +110,8 @@ Chosen by the user. The order: web search, DMS's weather, agenda and notificatio
 - [x] Spoken replies in BMO's own English voice (a fan-made Piper model in `assets/voice`, run locally), whichever brain answers, with lip sync; Settings › Voice: Off, Dictation or Always.
 - [x] A mouth in sync with his voice: ten shapes timed on the real sounds (both voices, the recorded lines, the interjection takes), ahead of the sound as in animation, in the sentence's mood, on the big face, the bar's and the Island's, following the output's latency.
 - [ ] Lip sync checked by ear on Bluetooth earphones: it follows PipeWire's report, not yet heard on a real pair.
-- [ ] A French voice: not planned for now (BMO speaks English, the screen keeps your language).
+- [x] A voice of your own, cloned from your clips with VoxCPM2 on an NVIDIA GPU, which speaks French as well as English, with a mouth for both; Settings › Voice › Spoken language: Auto, Français or English.
+- [ ] A lighter French voice, for a PC without a big NVIDIA GPU.
 - [x] The expressive voice on Intel (XPU) and AMD (ROCm) GPUs too; Auto keeps Piper where it is slow (an Arc B390: ~5 s a sentence).
 - [x] A more expressive voice on a CUDA GPU: Chatterbox (M3) for the sentences, fish-speech takes for the interjections, checked by whisper; Piper stays the light voice.
 - [ ] A faster expressive voice: its first sound sooner.

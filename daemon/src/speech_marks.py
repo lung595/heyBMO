@@ -3,9 +3,10 @@ light voice's child) put on the letter timings the CTC pass already gives for th
 are walked together (dynamic time warping over what a letter usually sounds like): a letter with two sounds ("x": k s,
 "i": a ɪ) shares its time between them, letters that make one sound ("th", "ee", a silent "e") give it all of theirs.
 Marks are Piper's: [[ipa character, start, length], ...] in seconds, a stress mark before its vowel, " " at a word gap.
+A voice that streams has no whole sentence to align when its first chunk leaves: spread() places the phonemes instead.
 """
 
-VOWELS = "aɑæʌɐɒeɛəɜɚɝᵻiɪoɔuʊ"
+VOWELS = "aɑæʌɐɒeɛəɜɚɝᵻiɪoɔuʊyøœ"
 # what each letter usually sounds like, as espeak IPA characters
 SOUNDS = {
     "a": "aɑæʌɐɒeɛəɔoɪ", "e": "eɛiɪəɜɚᵻ", "i": "iɪaəᵻj", "o": "oɔɑʌuʊəwɐɒa", "u": "uʊʌəjwɐɜ", "y": "jiɪa",
@@ -75,6 +76,52 @@ def phoneme_marks(letters, chars):
     return out
 
 
+# spread()'s knobs, in 10 ms frames, tuned on 23 sentences against speech_align.py
+RATE = 5.0  # a consonant's length at the start of a sentence (a vowel lasts 1.5 times that)
+PAUSE = 20  # a silence this long is a pause, the end of a phrase
+AHEAD = 20  # the marks run this far past the sound: the face draws ahead of it
+
+
+# A streamed sentence's marks from the sound heard so far, better at each chunk: the phonemes run at an estimated rate
+# while there is voice, and a pause puts them back on the nearest comma or full stop, which also gives the real rate.
+# chars: the phonemizer's; loud: is there voice, one per 10 ms heard; over: the sentence is whole.
+# shortcut: a guess (half the sounds within 0.06 s of an alignment, one in ten off by 0.2 s or more), upgrade to a
+# streaming aligner if his lips look off
+def spread(chars, loud, over):
+    at = [0.0]  # each sound's place, a consonant counting for one
+    for c in chars:
+        at.append(at[-1] + (1.5 if c in VOWELS else 0.8 if c == "ː" else float(c.isalpha() and c not in MARKS)))
+    breaks = [at[k] for k, c in enumerate(chars) if c in ",.!?;:…—"]
+    runs = []  # the stretches of voice between pauses: [first frame, end]
+    for i, on in enumerate(loud):
+        if on and runs and i - runs[-1][1] < PAUSE:
+            runs[-1][1] = i + 1
+        elif on:
+            runs.append([i, i + 1])
+    out, place, spent, end = [], 0.0, 0, 0  # place, spent: the sounds placed so far and the voice they took
+    for a, b in runs:
+        if out:
+            out.append([" ", end / 100, (a - end) / 100])
+        last = b == runs[-1][1]
+        going = last and not over and len(loud) - b < PAUSE
+        end = len(loud) + AHEAD if going else b
+        guess = place + (end - a) * (15 + place) / (15 * RATE + spent)  # the start's rate counts for 15 sounds
+        near = min((x for x in breaks if x > place), key=lambda x: abs(x - guess), default=at[-1])
+        if last and over:
+            to = at[-1]
+        elif not going and abs(near - guess) <= 5 + 0.3 * (guess - place):
+            to = near
+        else:
+            to = min(at[-1], guess)
+        for k, c in enumerate(chars):
+            if place <= at[k] < to:
+                one = (end - a) / 100 / (to - place)
+                out.append([c, a / 100 + (at[k] - place) * one, (min(at[k + 1], to) - at[k]) * one])
+        spent += end - a
+        place = to
+    return [[c, round(t, 3), round(d, 3)] for c, t, d in out]
+
+
 if __name__ == "__main__":  # python3 speech_marks.py: the self-check
     L = [["f", 0.44, 0.08], ["i", 0.52, 0.06], ["x", 0.58, 0.06], ["e", 0.64, 0.02], ["d", 0.66, 0.02], [" ", 0.68, 0.08],
          ["t", 0.76, 0.02], ["h", 0.78, 0.02], ["e", 0.8, 0.1]]  # fmt: skip
@@ -85,4 +132,17 @@ if __name__ == "__main__":  # python3 speech_marks.py: the self-check
     assert at["k"] == 0.58 and at["s"] == 0.61 and at["t"] == 0.66, "x is k then s, the e is silent: " + str(got)
     assert at["ð"] == 0.76 and at["ə"] == 0.8, "t and h make one sound: " + str(got)
     assert phoneme_marks(L, []) == L and phoneme_marks([], list("a")) == []
+    # 0.1 s of silence, "tada!", a pause, "ok" (0.3 s heard of it, then 0.5 s, the end)
+    C, start = list("tada! ok"), [False] * 10 + [True] * 25 + [False] * 30
+    got = {c: s for c, s, _ in spread(C, start[:20], False)}
+    assert got["t"] == 0.1 and "k" not in got, "from its first sound, a little past what is heard: " + str(got)
+    got = spread(C, start, False)
+    assert [c for c, _, _ in got] == list("tada") and got[-1] == ["a", 0.275, 0.075], "a pause ends it: " + str(got)
+    got = spread(C, start + [True] * 50, True)
+    assert got[4] == [" ", 0.35, 0.3] and [s for c, s, _ in got if c == "o"] == [0.65], "after the pause: " + str(got)
+    assert got[-1] == ["k", 0.95, 0.2], "to its last sound: " + str(got)
+    assert spread(C, [], False) == [] == spread(C, [False] * 9, True)
+    # French "un an" (œ̃ ɑ̃): a nasal vowel lasts as any other, its tilde (a character of its own) takes no time
+    got = spread(list("œ̃n ɑ̃"), [True] * 40, True)
+    assert [(c, d) for c, _, d in got if c.isalpha()] == [("œ", 0.15), ("n", 0.1), ("ɑ", 0.15)], got
     print("ok")

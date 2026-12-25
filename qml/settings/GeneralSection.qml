@@ -19,7 +19,7 @@ Column {
 
     Group {
         title: "Language"
-        text: "BMO always speaks aloud in English, his own voice; the screen keeps your language. The language you dictate in is in Voice."
+        text: "What BMO writes on his screen. The language he speaks aloud and the one you dictate in are in Voice."
         SettingRow {
             settingKey: "chatLang"
             trailing: Choice {

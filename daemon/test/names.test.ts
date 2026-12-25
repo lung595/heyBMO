@@ -94,6 +94,7 @@ test('the voice workers name themselves before their heavy imports', () => {
   for (const [file, name] of [
     ['speech-worker.py', 'bmo-voice-lite'],
     ['speech-expressive.py', 'bmo-voice'],
+    ['speech-voxcpm2.py', 'bmo-voice'],
     ['speech-fish.py', 'bmo-voice'],
     ['speech-rvc.py', 'bmo-voice'],
   ]) {

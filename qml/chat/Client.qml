@@ -21,9 +21,12 @@ Scope {
     property bool comic: false
     // Settings › Voice (off, dictation, always), passed on to the daemon; Piper is installed; he speaks now
     property string voice: "dictation"
-    // Settings › Voice engine (light, expressive, auto) and Expressive voice (hybrid-bmo, hybrid-fish, m3, fish, fast)
+    // Settings › Voice engine (light, expressive, auto) and Expressive voice (hybrid-bmo, hybrid-fish, m3, fish, fast,
+    // voxcpm2)
     property string voiceEngine: "auto"
     property string expressiveVoice: "hybrid-fish"
+    // Settings › Spoken language (fr, en, auto: the reply's)
+    property string speakLang: "en"
     // Settings › General › Sleep after (minutes, 0: never), passed on to the daemon
     property int sleepAfter: 5
     property bool voiceReady: true
@@ -142,6 +145,9 @@ Scope {
     onExpressiveVoiceChanged: setConfig({
         "expressiveVoice": expressiveVoice
     })
+    onSpeakLangChanged: setConfig({
+        "speakLang": speakLang
+    })
     onSleepAfterChanged: setConfig({
         "sleepMin": sleepAfter
     })
@@ -167,6 +173,7 @@ Scope {
             "voice": voice,
             "voiceEngine": voiceEngine,
             "expressiveVoice": expressiveVoice,
+            "speakLang": speakLang,
             "chatLang": chatLang,
             "sleepMin": sleepAfter
         });
@@ -482,7 +489,7 @@ Scope {
             voiceReady = ev.voiceReady !== false;
             providers = ev.providers ?? [];
             // the settings win over what the daemon had
-            for (const k of ["voice", "voiceEngine", "expressiveVoice", "chatLang"])
+            for (const k of ["voice", "voiceEngine", "expressiveVoice", "speakLang", "chatLang"])
                 if (ev[k] !== client[k])
                     setConfig({
                         [k]: client[k]

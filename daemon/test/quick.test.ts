@@ -429,7 +429,12 @@ test('the time, from the clock, with no tool', async (t) => {
   t.mock.timers.enable({ apis: ['Date'], now: new Date(2026, 11, 13, 14, 5).getTime() });
   const fr = await run('quelle heure est-il ?');
   assert.deepEqual(fr?.calls, []);
-  assert.deepEqual(fr?.out, { screen: 'Il est 14 h 05.', say: 'It is two oh five!', mood: 'happy' });
+  assert.deepEqual(fr?.out, {
+    screen: 'Il est 14 h 05.',
+    say: 'It is two oh five!',
+    sayFr: 'Il est 14 h 05.',
+    mood: 'happy',
+  });
   assert.equal((await run('What time is it?'))?.out?.screen, 'It is 2:05 pm.');
   assert.equal(
     (await matchQuick('il est quelle heure', 'fr', () => 0.1)?.run(pc().call))?.say,
@@ -439,6 +444,7 @@ test('the time, from the clock, with no tool', async (t) => {
   assert.deepEqual((await run("what's the time"))?.out, {
     screen: 'It is 12:00 am.',
     say: "It is twelve o'clock!",
+    sayFr: 'Il est 0 h 00.',
     mood: 'happy',
   });
 });
@@ -506,6 +512,7 @@ test('music by name: the album and its artist, a playlist, an artist, a song; th
   assert.deepEqual(fr?.out, {
     screen: 'Je lance « Discovery » (Feishin).',
     say: 'Here comes Discovery!',
+    sayFr: 'Je lance Discovery !',
     mood: 'excited',
   });
   const local = await run('play my chill playlist', 'Playing playlist "chill" on the music folder.', true);
@@ -566,6 +573,7 @@ test('the battery, read: its level and state; none; two go to the model', async 
   assert.deepEqual((await run('batterie'))?.out, {
     screen: 'Batterie à 80 %.',
     say: 'Battery at eighty percent!',
+    sayFr: 'Batterie à 80 %.',
     mood: 'neutral',
   });
   assert.equal((await run('il me reste combien de batterie ?'))?.out?.screen, 'Batterie à 80 %.');
@@ -593,9 +601,27 @@ test('the date, from the clock, with no tool', async (t) => {
   assert.deepEqual((await run("what's the date"))?.out, {
     screen: 'Today is Sunday, December 13.',
     say: 'Today is Sunday, December thirteenth!',
+    sayFr: 'Nous sommes le dimanche 13 décembre.',
     mood: 'happy',
   });
   t.mock.timers.setTime(new Date(2026, 0, 22).getTime());
   assert.equal((await run('what day is it'))?.out?.say, 'Today is Thursday, January twenty-second!');
   assert.equal((await run('quelle heure est il'))?.out?.screen, 'Il est 0 h 00.');
+});
+
+test("his French line: the screen's words, or his own where a list or an error does not suit the voice", async () => {
+  const fr = async (text: string, fail?: string, ok = false) => (await run(text, fail, ok))?.out?.sayFr;
+  assert.equal(await fr('coupe le bluetooth'), 'Bluetooth coupé.');
+  // the order in English: his French line all the same, for one who has him always speak French
+  assert.equal(await fr('turn off bluetooth'), 'Bluetooth coupé.');
+  assert.equal(await fr('connecte-toi au wifi'), 'Quel réseau ? Ils sont sur mon écran.');
+  assert.equal(
+    await fr('coupe le bluetooth', 'dbus: no such thing'),
+    "Oh non, je n'ai pas réussi. C'est écrit sur mon écran.",
+  );
+  // the words he says are the ones the screen shows
+  const same = await matchQuick('coupe le bluetooth', 'fr', () => 0.5)?.run(pc().call);
+  assert.equal(same?.sayFr, same?.screen);
+  // a song is his line: nothing before it
+  assert.equal(await fr('chante jingle bells'), '');
 });

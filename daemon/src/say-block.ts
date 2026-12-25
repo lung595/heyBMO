@@ -1,8 +1,10 @@
-// What BMO says aloud is not what his screen shows: the model writes a short spoken English version first, in a
-// <say mood="…">…</say> block (the mood sets how the expressive voice sounds), then the reply in the user's language. This module splits the stream as it comes: the
+// What BMO says aloud is not what his screen shows: the model writes a short spoken version first, in English or in
+// French (Settings › Spoken language), in a <say mood="…">…</say> block (the mood sets how the expressive voice
+// sounds), then the reply in the user's language. This module splits the stream as it comes: the
 // block's words go to the voice sentence by sentence, the rest to the screen and the history, never the tags.
 // A tag cut between two chunks ("<sa" + "y>") is held back until it is whole; a block anywhere in the reply is
 // taken (the model may write it after a tool), and one left open at the end is closed there.
+import { frenchNumbers } from './french.ts';
 
 const OPEN = /<say(?:\s[^<>]*)?>/i;
 const CLOSE = '</say>';
@@ -100,7 +102,8 @@ export function splitSay(text: string): SayParts {
 // Cuts spoken text into sentences as it streams: a sentence is whole once its end mark is followed by a space
 // or a line break; flush() gives the rest. With minWords, a shorter sentence waits to go with the next one (short
 // sentences are where the expressive voice glitches most). With a smaller firstWords, the first one goes from that
-// many words, and over LONG words it goes in two at a comma: the voice starts sooner, the rest is made meanwhile
+// many words, and over LONG words it goes in two at a comma: the voice starts sooner, the rest is made meanwhile.
+// A French and an English sentence never go together: each is said in its own language
 export class Sentences {
   private buf = '';
   private short = '';
@@ -125,6 +128,12 @@ export class Sentences {
   private join(list: string[]): string[] {
     const out: string[] = [];
     for (const s of list) {
+      const [before, lang] = [clearLang(this.short), clearLang(s)];
+      if (before && lang && before !== lang) {
+        out.push(this.short);
+        this.short = '';
+        this.first = false;
+      }
       const t = this.short ? `${this.short} ${s}` : s;
       this.short = t.split(/\s+/).length < (this.first ? this.firstWords : this.minWords) ? t : '';
       if (this.short) continue;
@@ -212,69 +221,69 @@ export function spokenNumbers(text: string): string {
     .replace(/\d+/g, number);
 }
 
-// Text as Piper should read it: no markdown, no code ticks, no emoji or links, his name said "Beemo" (espeak
-// spells B-M-O otherwise), and numbers in words
-export function speakable(text: string): string {
-  return spokenNumbers(text.replace(/https?:\/\/\S+/g, 'the link'))
-    .replace(/[`*_#>|~]/g, '')
+// Text as the voices should read it: no markdown, no code ticks, no emoji or links, his name as it sounds in the
+// sentence's language (espeak spells B-M-O otherwise), and numbers in words
+export function speakable(text: string, lang: SpokenLang = 'en'): string {
+  const fr = lang === 'fr';
+  const name = fr ? 'Bimo' : 'Beemo';
+  const bare = text.replace(/https?:\/\/\S+/g, fr ? 'le lien' : 'the link');
+  return (fr ? frenchNumbers(bare) : spokenNumbers(bare))
+    .replace(/[`*_#>|~«»]/g, '')
     .replace(/\p{Extended_Pictographic}|\u{FE0F}|\u{200D}/gu, '')
-    .replace(/\b(hey)\s*BMO\b/gi, '$1 Beemo')
-    .replace(/\bB\.?M\.?O\b/gi, 'Beemo')
+    .replace(/\b(hey)\s*BMO\b/gi, `$1 ${name}`)
+    .replace(/\bB\.?M\.?O\b/gi, name)
     .replace(/\s+/g, ' ')
     .trim();
 }
 
-// A block sentence a small model wrote in French (its English voice would garble it): accents, or French function
-// words outnumbering English ones
-export function looksFrench(text: string): boolean {
-  if (/[àâçéèêëîïôûùœ]/i.test(text)) return true;
-  let en = 0,
-    fr = 0;
-  for (const w of text.toLowerCase().match(/[\p{L}']+/gu) ?? []) {
-    if (EN_WORDS.has(w)) en++;
-    if (FR_WORDS.has(w) || FR_MORE.has(w)) fr++;
+// The language of a sentence, from its small words. The words both languages use ("a", "on", "me", "plus") say nothing
+export type SpokenLang = 'fr' | 'en';
+const wordSet = (s: string) => new Set(s.split(' '));
+const EN_WORDS = wordSet(
+  "the is are you your to and it of i in what this that with for my we he she they not be was have has do now can will at from here there it's i'm you're don't let's all yes",
+);
+const FR_WORDS = wordSet(
+  'le la les est et tu vous nous de un une je ton mon ma ça pas en du des au aux pour va mis il elle sur dans avec que qui ne se ce cette ou où oui non mais très bien sont suis merci voilà quel quelle bonne toi',
+);
+const ELISION = /^(?:[cdjlmnst]|qu)'\p{L}/u; // c'est, l'heure, j'ai
+const ACCENT = /[àâçéèêëîïôûùœ]/i;
+function count(text: string): { en: number; fr: number } {
+  const n = { en: 0, fr: 0 };
+  for (const w of text
+    .toLowerCase()
+    .replaceAll('’', "'")
+    .match(/[\p{L}']+/gu) ?? []) {
+    if (EN_WORDS.has(w)) n.en++;
+    else if (FR_WORDS.has(w) || ELISION.test(w)) n.fr++;
   }
-  return fr > en;
+  return n;
 }
-const FR_MORE = new Set([
-  'en',
-  'du',
-  'des',
-  'au',
-  'pour',
-  'va',
-  'mis',
-  "c'est",
-  'il',
-  'elle',
-  'mon',
-  'ma',
-  'ta',
-  'sur',
-]);
+// a title, whose words say nothing of the sentence's: in quotes, or a run of capitals after the first word ("BMO lance
+// The Dark Side of the Moon !")
+const TITLE = /["“«][^"”»]*["”»]|(?<=\S\s+)\p{Lu}[\p{L}'’]*(?:\s+(?:\p{Ll}{1,3}\s+){0,3}\p{Lu}[\p{L}'’]*)+/gu;
+// null: nothing in it tells ("Okay!", "Pause.")
+export function clearLang(text: string): SpokenLang | null {
+  const { en, fr } = count(text.replace(TITLE, ''));
+  if (fr > en || (fr === en && ACCENT.test(text))) return 'fr';
+  return en > fr ? 'en' : null;
+}
 
-// A rough guess that a reply is English, for the fallback when the model wrote no block: English function words
-// clearly outnumber French ones, and no French accent shows
-const EN_WORDS = new Set(['the', 'is', 'are', 'you', 'your', 'to', 'and', 'it', 'of', 'on', 'i', 'a', 'in', 'what']);
-const FR_WORDS = new Set(['le', 'la', 'les', 'est', 'et', 'tu', 'vous', 'de', 'un', 'une', 'je', 'ton', 'ça', 'pas']);
+// A rough guess that a whole reply is English: its small words clearly outnumber the French ones, and no accent shows
 export function looksEnglish(text: string): boolean {
-  if (/[àâçéèêëîïôûùœ]/i.test(text)) return false;
-  let en = 0,
-    fr = 0;
-  for (const w of text.toLowerCase().match(/[\p{L}']+/gu) ?? []) {
-    if (EN_WORDS.has(w)) en++;
-    if (FR_WORDS.has(w)) fr++;
-  }
-  return en >= 2 && en > 2 * fr;
+  const { en, fr } = count(text);
+  return !ACCENT.test(text) && en >= 2 && en > 2 * fr;
 }
 
 // The first whole sentence of a text, '' when there is none
 export const firstSentence = (s: string): string => new Sentences().push(`${s} `)[0] ?? '';
 
-// The model forgot the block: say nothing, unless the reply is English and starts with a short sentence, which
-// is then said alone (a long or non-English reply would not be BMO's short spoken version)
-export function fallbackLine(shown: string): string {
-  if (!looksEnglish(shown)) return '';
-  const first = firstSentence(shown.replace(/`[^`]*`/g, 'this'));
+// (la, de, un, que are Spanish or Italian too)
+const ONLY_FRENCH = /(?:^|\s)(?:est|les|des|du|une|et|je|tu|vous|pas|pour|(?:[cdjlnst]|qu)['’]\p{L}+)(?=\s)/iu;
+// The model forgot the block: say nothing, unless the reply is English, or French when he speaks it, and starts with a
+// short sentence, which is then said alone (a long reply would not be BMO's short spoken version)
+export function fallbackLine(shown: string, french = false): string {
+  const fr = french && clearLang(shown) === 'fr' && ONLY_FRENCH.test(shown);
+  if (!fr && !looksEnglish(shown)) return '';
+  const first = firstSentence(shown.replace(/`[^`]*`/g, fr ? 'ça' : 'this'));
   return first.length <= 120 ? first : '';
 }

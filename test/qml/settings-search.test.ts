@@ -73,7 +73,7 @@ test('Bar & Island: its own section after Appearance, found in French and Englis
 
 test('the small words carry nothing: a sentence finds what its meaningful words find', () => {
   assert.deepEqual(ids('comment changer la langue'), ids('langue'));
-  assert.deepEqual(ids('langue'), ['chatLang', 'voiceLang']);
+  assert.deepEqual(ids('langue'), ['chatLang', 'speakLang', 'voiceLang']);
   assert.deepEqual(search(index, 'le la de'), []);
 });
 
@@ -155,8 +155,9 @@ test('BMO plays every setting the page changes, and the brain and trust from the
     ['winterOutfit', [true, false]],
     ['thinkDance', ['off', 'busy', 'new']],
     ['voice', ['off', 'dictation', 'always']],
+    ['speakLang', ['auto', 'fr', 'en']],
     ['voiceEngine', ['light', 'expressive', 'auto']],
-    ['expressiveVoice', ['hybrid-bmo', 'hybrid-fish', 'm3', 'fish', 'fast']],
+    ['expressiveVoice', ['hybrid-bmo', 'hybrid-fish', 'm3', 'fish', 'fast', 'voxcpm2']],
     ['chatLang', ['fr', 'en', 'auto']],
     ['voiceLang', ['fr', 'en', 'auto']],
     ['dictationEngine', ['whisper', 'cohere']],

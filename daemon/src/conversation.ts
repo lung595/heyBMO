@@ -49,13 +49,21 @@ import { BrainError, type TurnEnd } from './providers/types.ts';
 import { type Call, matchQuick, type Outcome, type Quick } from './quick.ts';
 import { ownLine, RIZZ_LINES, RizzMark, type RizzRoll, rizzLang, rizzNote, rizzRoll } from './rizz.ts';
 import { route } from './router.ts';
-import { fallbackLine, firstSentence, looksFrench, SayFilter, Sentences, splitSay } from './say-block.ts';
+import {
+  clearLang,
+  fallbackLine,
+  firstSentence,
+  SayFilter,
+  Sentences,
+  type SpokenLang,
+  splitSay,
+} from './say-block.ts';
 import { loadSong, singEvent, sungShapes } from './sing.ts';
 import { type Speaker, voiceReady } from './speech.ts';
 
 // What the conversation needs of the voice (tests give a fake)
 export type Voice = Pick<Speaker, 'warm' | 'begin' | 'add' | 'end' | 'line' | 'stop' | 'close' | 'setEngine'> &
-  Partial<Pick<Speaker, 'sing'>>;
+  Partial<Pick<Speaker, 'sing' | 'says'>>;
 
 // The message as the brain gets it: the time and the reply's language first (BMO_NOW_LINE=off: the tests that check
 // the exact text)
@@ -108,6 +116,7 @@ export class Conversation {
   private voice: VoiceMode = 'dictation';
   private voiceEngine: VoiceEngine = 'auto';
   private expressiveVoice: ExpressiveVoice = 'hybrid-fish';
+  private speakLang: Lang = 'en';
   busy = false;
   private reply = '';
   // the question being answered (its at), and the provider answering it
@@ -130,6 +139,10 @@ export class Conversation {
   private folder = '';
   private sentences = new Sentences(8, 4);
   private utterance = '';
+  // the language of a spoken sentence that does not tell it ("Okay!"): the user's; quickLang: a quick command's line,
+  // whose language is known
+  private userLang: SpokenLang = 'en';
+  private quickLang: SpokenLang | null = null;
   // the tools used this turn: a turn that acted is not given to another brain
   private acted = false;
   // this turn's tool calls by their id, to note their outcome
@@ -394,7 +407,7 @@ export class Conversation {
   }
 
   set(m: Record<string, unknown>): void {
-    const { voice, voiceEngine, expressiveVoice, ...rest } = m;
+    const { voice, voiceEngine, expressiveVoice, speakLang, ...rest } = m;
     if (VOICE_MODES.includes(voice as VoiceMode) && voice !== this.voice) {
       this.voice = voice as VoiceMode;
       if (this.voice === 'off') this.hush();
@@ -407,6 +420,10 @@ export class Conversation {
     if (ex) this.expressiveVoice = expressiveVoice as ExpressiveVoice;
     if (engine || ex) {
       this.speaker.setEngine(this.voiceEngine, this.expressiveVoice);
+      this.broadcast(this.config());
+    }
+    if (isReplyLang(speakLang) && speakLang !== this.speakLang) {
+      this.speakLang = speakLang;
       this.broadcast(this.config());
     }
     if (!['provider', 'model', 'fast', 'chatLang'].some((k) => k in rest)) return;
@@ -445,8 +462,8 @@ export class Conversation {
   }
 
   // the Island shows BMO, or the user holds Space: his voice loads now unless Voice is off
-  warmVoice(): void {
-    if (this.voice !== 'off') this.speaker.warm();
+  warmVoice(speaks = false): void {
+    if (this.voice !== 'off') this.speaker.warm(speaks && this.usual() === 'en');
   }
 
   // he sings a song (sing.ts; 'random': one of them), aloud unless Voice is off, then the face's act alone; false when
@@ -527,6 +544,7 @@ export class Conversation {
       voice: this.voice,
       voiceEngine: this.voiceEngine,
       expressiveVoice: this.expressiveVoice,
+      speakLang: this.speakLang,
       voiceReady: voiceReady(),
     };
   }
@@ -627,11 +645,14 @@ export class Conversation {
     this.approvals.cmds = [];
     // the `bmo` terminal is silent: he never speaks a reply written there
     this.speakTurn = !cwd && this.wouldSpeak(dictated);
-    if (this.speakTurn) this.speaker.warm();
+    this.userLang = clearLang(text) ?? (this.chatLang === 'fr' ? 'fr' : 'en');
+    // in French, a voice that made way may as well come back now: no other one can say the reply
+    if (this.speakTurn) this.speaker.warm(this.usual() === 'en');
     this.block = new SayFilter();
     this.did = new DidFilter();
     this.sentences = new Sentences(8, 4);
     this.utterance = '';
+    this.quickLang = null;
     this.sentAt = Date.now();
     this.firstDelta = 0;
     // the rizz gag's roll (rizz.ts): won, the model says whether the message is one for it, or an update runs. Only
@@ -715,7 +736,7 @@ export class Conversation {
                 (this.folder ? folderNote(this.folder) : '') +
                 ask +
                 (this.heyAsk ? `\n\n${HEY_NOTE}` : '') +
-                (this.rizz ? `\n\n${rizzNote(this.rizz === 'own')}` : ''),
+                (this.rizz ? `\n\n${rizzNote(this.rizz === 'own', this.speakLang)}` : ''),
               at,
               this.chatLang,
             ),
@@ -861,6 +882,7 @@ export class Conversation {
       guides: known.guides,
       short: PROVIDER_DEFS[p].kind === 'local',
       voice: this.voice !== 'off',
+      spoken: this.speakLang,
     });
   }
 
@@ -905,7 +927,9 @@ export class Conversation {
     }
     if (this.stopper !== stopper) return true;
     if (!out) return false;
-    this.onDelta(`<say mood="${out.mood}">${out.say}</say>${out.screen}`);
+    this.quickLang = this.speakLang === 'auto' ? q.lang : this.speakLang;
+    const say = this.quickLang === 'fr' ? out.sayFr : out.say;
+    this.onDelta(`<say mood="${out.mood}">${say}</say>${out.screen}`);
     this.finish(stopper, { text: '', tokensIn: 0, tokensOut: 0, cost: 0, window: 0 }, null, 'quick command', []);
     return true;
   }
@@ -1010,13 +1034,24 @@ export class Conversation {
   // sentence is whole too
   private speak(said: string, closed: boolean): void {
     if (!this.speakTurn) return;
-    // a block written in French stays silent rather than garbled by the English voice
-    const list = [...this.sentences.push(said), ...(closed ? this.sentences.flush() : [])].filter(
-      (s) => !looksFrench(s),
-    );
-    if (!list.length) return;
-    this.utterance ||= this.speaker.begin('reply');
-    for (const s of list) this.speaker.add(this.utterance, s, this.block.mood);
+    for (const s of [...this.sentences.push(said), ...(closed ? this.sentences.flush() : [])]) {
+      const lang = this.langOf(s);
+      // a sentence written in French though he speaks English stays silent
+      if (lang === 'fr' && this.speakLang === 'en') continue;
+      // nor one no voice can say: it takes nothing from a line or a song being said
+      if (this.speaker.says?.(lang) === false) continue;
+      this.utterance ||= this.speaker.begin('reply');
+      this.speaker.add(this.utterance, s, this.block.mood, lang);
+    }
+  }
+
+  // the language a spoken sentence is in: its own words tell, whatever the setting asked of the model
+  private langOf(s: string): SpokenLang {
+    return this.quickLang ?? clearLang(s) ?? this.usual();
+  }
+  // the language he is likely to speak this turn, before a word of it is known
+  private usual(): SpokenLang {
+    return this.speakLang === 'auto' ? this.userLang : this.speakLang;
   }
 
   // a tool call: the exchange's topic (after a reload too), and the call kept to note its outcome
@@ -1075,8 +1110,9 @@ export class Conversation {
     }
     // only a block (or one never closed): the screen shows what he said rather than nothing
     if (!text && this.block.said.trim()) text = this.block.said.trim();
-    // no block at all: a short first English sentence is said, else nothing (fallbackLine)
-    if (this.speakTurn && !this.utterance && !this.block.found) this.speak(fallbackLine(text), true);
+    // no block at all: a short first sentence is said, else nothing (fallbackLine)
+    if (this.speakTurn && !this.utterance && !this.block.found)
+      this.speak(fallbackLine(text, this.speakLang !== 'en'), true);
     if (this.ownRizz) this.rizzOwn(text, said, true);
     text = `${this.lead}${text}`.trim();
     if (this.utterance) this.speaker.end(this.utterance);

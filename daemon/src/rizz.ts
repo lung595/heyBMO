@@ -5,7 +5,7 @@
 // with <rizz/> when the message is one of those (no cost the other four times in five, and the prompt stays cached).
 // A quick command that updates the system needs no model to say so.
 import type { Lang } from '../../shared/protocol.ts';
-import { firstSentence, looksEnglish, looksFrench } from './say-block.ts';
+import { clearLang, firstSentence, looksEnglish } from './say-block.ts';
 
 // the line at the start of his reply and in his bubble, in the reply's language, and what he says aloud
 export const RIZZ_LINES = { fr: "T'es en manque hein !", en: 'Feeling needy, huh?' };
@@ -16,9 +16,11 @@ export const RIZZ_MARK = '<rizz/>';
 // with phrasings it had never seen: 25 of 26 right
 const ASK =
   '[System note, hidden from the user. First decide: is the message above (a) about updating the PC or checking what is new to install on it as a whole (updates, upgrade, "du nouveau", "maj"; not one app named to install), or (b) a compliment, a flirt, a "bg" or "rizz" for you?';
-export const rizzNote = (own: boolean): string =>
+// Settings › Spoken language (auto: the block's own rules say which)
+const SPOKEN_LINE: Record<Lang, string> = { en: ' in English', fr: ' in French', auto: '' };
+export const rizzNote = (own: boolean, spoken: Lang = 'en'): string =>
   own
-    ? `${ASK} If (a): the very first characters of your reply are ${RIZZ_MARK}. If (b): the very first characters of your reply are <rizz own/>, then the text on your screen starts with one short cheeky line of your own, alone on its first line, in the language of your reply (at most eight words), teasing the user the way "T'es en manque hein !" ("Feeling needy, huh?") does, and your <say> block starts with that line in English. If neither: never write either tag.]`
+    ? `${ASK} If (a): the very first characters of your reply are ${RIZZ_MARK}. If (b): the very first characters of your reply are <rizz own/>, then the text on your screen starts with one short cheeky line of your own, alone on its first line, in the language of your reply (at most eight words), teasing the user the way "T'es en manque hein !" ("Feeling needy, huh?") does, and your <say> block starts with that line${SPOKEN_LINE[spoken]}. If neither: never write either tag.]`
     : `${ASK} If (a) or (b): the very first characters of your reply are ${RIZZ_MARK}. If neither: never write ${RIZZ_MARK}.]`;
 
 export type RizzRoll = 'line' | 'own' | null;
@@ -27,7 +29,7 @@ export const rizzRoll = (rand = Math.random): RizzRoll => (rand() >= 0.2 ? null 
 
 // his line's language: the message's words, else the reply language setting
 export const rizzLang = (text: string, chatLang: Lang): 'fr' | 'en' =>
-  looksEnglish(text) ? 'en' : looksFrench(text) || chatLang !== 'en' ? 'fr' : 'en';
+  looksEnglish(text) ? 'en' : clearLang(text) === 'fr' || chatLang !== 'en' ? 'fr' : 'en';
 
 const MARK = /<(?:rizz(\s+own)?|(hey))\s*\/?>[ \t]*\n?/gi;
 // Takes the mark out of the stream wherever it comes, and the hey gag's <hey/> (hey.ts); a mark cut between two

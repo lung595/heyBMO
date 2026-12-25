@@ -1,9 +1,11 @@
 // BMO's voice: a speech worker turns each sentence into sound and mouth timings, pw-play plays an utterance's
 // sentences one after the other at the system's volume, and each sentence's mouth shapes go out to the face, timed
 // to when its sound starts. stop() silences him at once: the player is killed, the worker drops what waits, the
-// face goes back to rest. Two workers speak the same protocol: Piper (speech-worker.py, light) and the expressive
-// voice (speech-expressive.py, Chatterbox), picked by Settings › Voice engine and the PC each time one starts. A
-// worker loads on use and is unloaded after 10 minutes without a word, which frees the expressive one's VRAM.
+// face goes back to rest. The workers speak the same protocol: Piper (speech-worker.py, light) and the expressive
+// voice (speech-expressive.py, Chatterbox; speech-voxcpm2.py, VoxCPM2), picked by Settings › Voice engine and the PC
+// each time one starts. A worker loads on use and is unloaded after 10 minutes without a word, which frees the
+// expressive one's VRAM. Each sentence carries its language: VoxCPM2 alone speaks French, so a French one stays unsaid
+// (its text is on the screen) whenever another worker runs.
 import { type ChildProcessByStdio, spawn } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -15,7 +17,7 @@ import { duck } from './duck.ts';
 import { LOW_BATTERY } from './install/plan.ts';
 import { cudaEnv, gpuNow, neoEnv } from './install/prefill.ts';
 import { measure } from './latency.ts';
-import { Sentences, type SpokenMood, speakable } from './say-block.ts';
+import { clearLang, Sentences, type SpokenLang, type SpokenMood, speakable } from './say-block.ts';
 import { type Song, singEvent, sungShapes } from './sing.ts';
 import { envelope, type Phoneme, visemes } from './visemes.ts';
 
@@ -27,9 +29,18 @@ const MODEL = process.env.BMO_VOICE_MODEL || join(import.meta.dirname, '../../as
 // lab for now, an installer later
 export const EXPRESSIVE = process.env.BMO_EXPRESSIVE || join(DATA_DIR, 'expressive');
 export const EXPRESSIVE_WORKER = join(import.meta.dirname, 'speech-expressive.py');
-// A voice not used this long is unloaded (the expressive one holds 3 to 4.3 GB of VRAM): Settings › General › Sleep
+// VoxCPM2 has a folder of its own in there (its venv, its weights, the user's clips) and its own worker
+const homeOf = (voice: ExpressiveVoice) => (voice === 'voxcpm2' ? join(EXPRESSIVE, 'voxcpm2') : EXPRESSIVE);
+export const expressiveCommand = (voice: ExpressiveVoice): [python: string, worker: string] => [
+  join(homeOf(voice), 'venv/bin/python'),
+  voice === 'voxcpm2' ? join(import.meta.dirname, 'speech-voxcpm2.py') : EXPRESSIVE_WORKER,
+];
+// A voice not used this long is unloaded (the expressive one holds 3 to 4.3 GB of VRAM, VoxCPM2 6): Settings › General › Sleep
 // after (setIdle), 5 minutes until a chat says it; BMO_VOICE_IDLE_MS wins
 const IDLE_MS = Number(process.env.BMO_VOICE_IDLE_MS) || 5 * 60_000;
+// VoxCPM2 could not load (a wrong voice.json, memory taken meanwhile): tried again after this long, not at each use, as
+// a reply waits for a load
+const RETRY_MS = 5 * 60_000;
 // Auto leaves the GPU alone below this much free VRAM (what the voice holds, and a margin): a game or a model
 // already uses it. A hybrid holds M3 alone: fish-speech only made its takes, once. Short of it for its voice, Auto
 // takes the fast one (Chatterbox Nano) when that fits
@@ -39,6 +50,7 @@ export const AUTO_FREE_MB: Record<ExpressiveVoice, number> = {
   m3: 4500,
   fish: 3000,
   fast: 3500,
+  voxcpm2: 7500,
 };
 // Auto takes the expressive voice on these GPUs only: quick enough that his first words come in time (RTX 5080: a
 // sentence's first sound in ~0.7 s). Elsewhere Expressive still turns it on. An Arc B390 (XPU, 2026-12-14) takes ~5 s
@@ -80,6 +92,7 @@ const pwPlay = (opts: string[], what: string): Player => {
   p.on('error', (e) => console.error(`bmo voice: pw-play ${e.message}`));
   return p;
 };
+type Say = { type: 'say'; id: string; text: string; lang: SpokenLang; mood?: SpokenMood; now?: true };
 type Utterance = {
   id: string;
   // a reply, or a line of a gag or a fall (which never cuts a reply)
@@ -90,6 +103,8 @@ type Utterance = {
   ended: boolean;
   // when the sound written so far ends (ms since the epoch)
   playEnd: number;
+  // the sound of the sentence being said, as far as it came (a streamed one comes in chunks)
+  sound?: Buffer;
 };
 
 export function voiceReady(): boolean {
@@ -109,11 +124,12 @@ export type Machine = {
 
 // Settings › Voice engine to the engine a worker starts with: the expressive voice needs its files, the GPU it was
 // installed for and no power saving (low battery, the power saver profile), and Auto also a GPU quick enough (AUTO_ON) with enough free memory; anything missing
-// gives the light voice, silently
+// gives the light voice, silently. VoxCPM2 wants the free memory when asked for too: it is so big that trying it on a
+// full card would take a game's memory for the 20 s it needs to fail
 export function pickEngine(setting: VoiceEngine, m: Machine, voice: ExpressiveVoice = 'hybrid-fish'): Engine {
   if (setting === 'light' || !m.installed || !m.device || m.saving) return 'light';
-  if (setting === 'expressive') return 'expressive';
-  return AUTO_ON[m.device] && m.freeMb() >= AUTO_FREE_MB[voice] ? 'expressive' : 'light';
+  if (setting === 'expressive' && voice !== 'voxcpm2') return 'expressive';
+  return (setting === 'expressive' || AUTO_ON[m.device]) && m.freeMb() >= AUTO_FREE_MB[voice] ? 'expressive' : 'light';
 }
 
 // The GPU the voice was installed for (its torch build: the installer's device file; a voice installed before it
@@ -215,12 +231,13 @@ const FILES: Record<ExpressiveVoice, [string[], string[]]> = {
   m3: [['venv/bin/python', 'hf', 'ref.wav'], []],
   fish: [['venv/bin/python', 'hf', ...FISH], []],
   fast: [['venv/bin/python', 'hf/hub/models--ResembleAI--chatterbox-nano', 'fish/fish.wav'], FISH],
+  voxcpm2: [['voxcpm2/venv/bin/python', 'voxcpm2/hf', 'voxcpm2/voice/voice.json'], []],
 };
 const has = (fs: string[]) => fs.every((f) => existsSync(join(EXPRESSIVE, f)));
 
 export function machine(voice: ExpressiveVoice = 'hybrid-fish'): Machine {
   const [run, make] = FILES[voice];
-  const device = voiceDeviceNow();
+  const device = voiceDeviceNow(homeOf(voice));
   return {
     // the fast voice replays the Fish hybrid's takes
     installed: has(run) && (has([`cache/${voice === 'fast' ? 'hybrid-fish' : voice}/done`]) || has(make)),
@@ -235,7 +252,10 @@ export function machine(voice: ExpressiveVoice = 'hybrid-fish'): Machine {
 // prepares for M3 (~0.5 GB, ~15 s of a load) goes to the voice's own cache: in the shared ~/.nv one (1 GiB) every CUDA
 // program pushes some of it out. A load writes only a third to half of what it prepares (whatever the size, the lock,
 // lazy or eager loading), hence the prefill
-export function expressiveEnv(voice: ExpressiveVoice, device = voiceDeviceNow() || 'cuda'): NodeJS.ProcessEnv {
+export function expressiveEnv(
+  voice: ExpressiveVoice,
+  device = voiceDeviceNow(homeOf(voice)) || 'cuda',
+): NodeJS.ProcessEnv {
   return {
     ...process.env,
     BMO_EXPRESSIVE: EXPRESSIVE,
@@ -252,10 +272,14 @@ export class Speaker {
   // the engine the worker runs; Settings › Voice engine; the expressive voice died on its own (light until the
   // setting changes); the idle clock
   private engine: Engine = 'light';
+  // the worker running speaks French (VoxCPM2)
+  private french = false;
   private setting: VoiceEngine = 'auto';
   private voice: ExpressiveVoice = 'hybrid-fish';
   private broken = false;
-  // a setting changed while he spoke: the worker is replaced at his next words
+  // when a VoxCPM2 that could not load, or died, may be tried again (RETRY_MS): no other voice speaks French
+  private retryAt = 0;
+  // the worker is to be replaced once he is quiet: a setting changed while he spoke, or it failed
   private stale = false;
   private idle: ReturnType<typeof setTimeout> | null = null;
   private readonly machine: (voice: ExpressiveVoice) => Machine;
@@ -264,7 +288,7 @@ export class Speaker {
   private sr = 22050;
   private ready = false;
   // texts written before the worker was ready
-  private early: string[] = [];
+  private early: Say[] = [];
   private now: Utterance | null = null;
   private count = 0;
   private failed = false;
@@ -314,13 +338,14 @@ export class Speaker {
     return this.worker ? this.engine : null;
   }
 
-  // Settings › Voice engine and Expressive voice: a worker that runs is replaced now if he is quiet, else at his
-  // next words
+  // Settings › Voice engine and Expressive voice: a worker that runs is replaced now if he is quiet, else once
+  // he is
   setEngine(v: VoiceEngine, voice: ExpressiveVoice = this.voice): void {
     if (v === this.setting && voice === this.voice) return;
     this.setting = v;
     this.voice = voice;
     this.broken = false;
+    this.retryAt = 0;
     if (this.worker && !this.now) {
       this.kill();
       this.warm();
@@ -332,46 +357,69 @@ export class Speaker {
   }
 
   // loads the voice ahead, so the first sentence is not late: a use, which starts the idle clock again. The engine
-  // is picked when a worker starts; saving power, the expressive one makes way at once (never mid-sentence)
-  warm(): void {
+  // is picked when a worker starts; saving power, the expressive one makes way at once (never mid-sentence).
+  // VoxCPM2 that made way (a game took the memory, the power saver) comes back once it can, but not as he is about to
+  // speak (speaks): the light voice is ready, and a load is long. It comes back once he has spoken (next)
+  warm(speaks = false): void {
     if (!voiceReady()) return;
-    if (this.worker && this.engine === 'expressive' && !this.now && this.machine(this.voice).saving) this.kill();
-    if (this.worker && this.stale && !this.now) this.kill();
+    if (this.worker && !this.now) {
+      const back = !speaks && this.voice === 'voxcpm2' && !this.broken && Date.now() >= this.retryAt;
+      const swap =
+        this.engine === 'expressive' ? this.machine(this.voice).saving : back && this.pick()[0] === 'expressive';
+      if (this.stale || swap) this.kill();
+    }
     if (!this.worker) {
-      const [engine, voice] = this.broken ? ['light' as const, this.voice] : this.pick();
+      const failed = this.broken || Date.now() < this.retryAt;
+      const [engine, voice] = failed ? ['light' as const, this.voice] : this.pick();
       this.start(engine, voice);
     }
     this.touch();
   }
 
   // the engine and the voice a worker starts with: Auto, short of VRAM only for its voice, takes the fast one if
-  // that fits
+  // that fits (not for VoxCPM2: whoever cloned a voice does not want another expressive one)
   private pick(): [Engine, ExpressiveVoice] {
     const m = this.machine(this.voice);
     const engine = pickEngine(this.setting, m, this.voice);
     const vram = engine === 'light' && this.setting === 'auto' && m.installed && !!m.device && !m.saving;
-    if (vram && this.voice !== 'fast' && pickEngine('auto', this.machine('fast'), 'fast') === 'expressive')
+    const other = this.voice !== 'fast' && this.voice !== 'voxcpm2';
+    if (vram && other && pickEngine('auto', this.machine('fast'), 'fast') === 'expressive')
       return ['expressive', 'fast'];
     return [engine, this.voice];
+  }
+
+  // whether the voice speaks this language: VoxCPM2 alone speaks French
+  says(lang: SpokenLang): boolean {
+    if (!this.worker) this.warm();
+    return lang === 'en' || this.french;
   }
 
   // a new utterance, after the one speaking is stopped; its id for add() and end()
   begin(kind: 'reply' | 'line'): string {
     this.stop();
-    this.warm();
+    this.warm(true);
     const id = `u${++this.count}`;
     this.now = { id, kind, player: this.play(), waiting: 0, ended: false, playEnd: 0 };
     return id;
   }
 
   // mood: the block's (the expressive voice follows it, Piper does not)
-  add(id: string, sentence: string, mood?: SpokenMood): void {
+  add(id: string, sentence: string, mood?: SpokenMood, lang: SpokenLang = 'en'): void {
     const u = this.now;
-    const text = speakable(sentence);
-    if (!u || u.id !== id || !text || !this.worker) return;
+    const text = speakable(sentence, lang);
+    if (!u || u.id !== id || !text || !this.worker || !this.says(lang)) return;
     u.waiting++;
     // a reply waits for the expressive voice still loading; a line (a fall, a gag) goes at once
-    this.send({ type: 'say', id, text, ...(mood ? { mood } : {}), ...(u.kind === 'line' ? { now: true } : {}) });
+    const say: Say = {
+      type: 'say',
+      id,
+      text,
+      lang,
+      ...(mood ? { mood } : {}),
+      ...(u.kind === 'line' ? { now: true } : {}),
+    };
+    if (this.ready) this.send(say);
+    else this.early.push(say);
   }
 
   // no more sentences: the player ends once it played what it has
@@ -391,10 +439,12 @@ export class Speaker {
       this.clip(clip);
       return;
     }
+    // a text with no telling word takes the whole text's language, or its punctuation's ("Pause !")
+    const lang = clearLang(text) ?? (/\s[!?»]/.test(text) ? 'fr' : 'en');
     const id = this.begin('line');
     const sentences = new Sentences(8);
     for (const s of [...sentences.push((this.engine === 'light' && PIPER_SAYS[text]) || text), ...sentences.flush()])
-      this.add(id, s);
+      this.add(id, s, undefined, clearLang(s) ?? lang);
     this.end(id);
   }
 
@@ -411,8 +461,9 @@ export class Speaker {
     this.broadcast({ type: 'mouth', at, shapes: sungShapes(song), len: song.len });
   }
 
-  // the song waiting for the reply's end, now that it ended
+  // the reply ended: a worker to replace is (the next one loads meanwhile), and the song that waited starts
   private next(): void {
+    this.warm();
     const q = this.queued;
     this.queued = null;
     q?.();
@@ -436,9 +487,10 @@ export class Speaker {
   }
 
   private start(engine: Engine, voice = this.voice): void {
+    const [python, worker] = expressiveCommand(voice);
     const w =
       engine === 'expressive'
-        ? spawn(join(EXPRESSIVE, 'venv/bin/python'), [EXPRESSIVE_WORKER], {
+        ? spawn(python, [worker], {
             env: expressiveEnv(voice),
             stdio: ['pipe', 'pipe', 'inherit'],
           })
@@ -448,20 +500,31 @@ export class Speaker {
           });
     this.worker = w;
     this.engine = engine;
+    this.french = engine === 'expressive' && voice === 'voxcpm2';
     this.stale = false;
     this.ready = false;
     w.stdin.on('error', () => {});
     const gone = () => {
-      if (this.worker !== w) return; // unloaded on purpose
+      if (this.worker !== w) {
+        // unloaded on purpose; its VRAM is free only now, which VoxCPM2 may wait for
+        if (engine === 'expressive' && this.worker && !this.now) this.warm();
+        return;
+      }
       this.worker = null;
       if (engine === 'expressive' && !this.ready) {
         // the expressive voice could not start: the light one says what waited, silently
-        this.broken = true;
+        this.fail();
         this.start('light');
+        const u = this.now;
+        const waited = this.early.length;
+        this.early = this.early.filter((m) => m.lang !== 'fr');
+        if (!u) return;
+        u.waiting -= waited - this.early.length;
+        this.finishIfDone(u);
         return;
       }
       this.ready = false;
-      if (engine === 'expressive') this.broken = true;
+      if (engine === 'expressive') this.fail();
       this.stop();
     };
     w.on('error', (e) => {
@@ -470,7 +533,15 @@ export class Speaker {
       gone();
     });
     w.on('exit', gone);
-    createInterface({ input: w.stdout }).on('line', (line) => this.read(line));
+    createInterface({ input: w.stdout }).on('line', (line) => {
+      if (this.worker === w) this.read(line);
+    });
+  }
+
+  // the expressive voice died or could not load
+  private fail(): void {
+    if (this.voice === 'voxcpm2') this.retryAt = Date.now() + RETRY_MS;
+    else this.broken = true;
   }
 
   private kill(): void {
@@ -501,18 +572,22 @@ export class Speaker {
     this.idle.unref();
   }
 
-  private send(m: object): void {
-    const line = `${JSON.stringify(m)}\n`;
-    if (!this.worker) return;
-    if (this.ready) this.worker.stdin.write(line);
-    else if ((m as { type: string }).type === 'say') this.early.push(line);
+  private send(m: Say | { type: 'cancel' }): void {
+    if (this.ready) this.worker?.stdin.write(`${JSON.stringify(m)}\n`);
   }
 
   // a recorded line, played like a said one: stop() cuts it, a reply cuts it, its end clears speaking
   private clip(file: string): void {
     this.stop();
     const p = pwPlay([], file);
-    const u: Utterance = { id: `u${++this.count}`, kind: 'line', player: p, waiting: 0, ended: true, playEnd: 1 };
+    const u: Utterance = {
+      id: `u${++this.count}`,
+      kind: 'line',
+      player: p,
+      waiting: 0,
+      ended: true,
+      playEnd: 1,
+    };
     this.now = u;
     this.tune();
     this.broadcast({ type: 'speaking', on: true });
@@ -577,31 +652,44 @@ export class Speaker {
         this.now.player = this.play();
       }
       this.sr = m.sr;
-      for (const l of this.early.splice(0)) this.worker?.stdin.write(l);
+      for (const m of this.early.splice(0)) this.send(m);
       return;
     }
+    // VoxCPM2 could not load: its worker is the light voice from now on, until RETRY_MS
+    if (m.type === 'failed') {
+      this.engine = 'light';
+      this.french = false;
+      this.fail();
+      return;
+    }
+    // VoxCPM2 could not say a sentence (out of memory, its GPU lost in a suspend): a new worker once he is quiet
+    if (m.type === 'done' && m.failed) this.stale = true;
     const u = this.now;
     if (!u || m.id !== u.id) return;
-    if (m.type === 'chunk') this.chunk(u, Buffer.from(String(m.pcm), 'base64'), m.phonemes ?? [], m.mood);
+    if (m.type === 'chunk') this.chunk(u, Buffer.from(String(m.pcm), 'base64'), m.phonemes ?? [], m.mood, m.more);
     else if (m.type === 'done') {
       u.waiting--;
       this.finishIfDone(u);
     }
   }
 
-  private chunk(u: Utterance, pcm: Buffer, phonemes: Phoneme[], mood?: string): void {
+  // more: the sentence of the chunk before goes on. Its phonemes are the whole sentence's, placed better with each
+  // chunk, so its mouth goes out again from its first sound: the face plays the last one it got
+  private chunk(u: Utterance, pcm: Buffer, phonemes: Phoneme[], mood?: string, more = false): void {
     if (!u.player || !pcm.length) return;
     const first = !u.playEnd;
     // nothing plays (his first words, or the voice was slower than he speaks): the sound waits for the mouth
     const dry = Date.now() + this.latency > u.playEnd;
     if (dry) u.player.stdin.write(Buffer.alloc(Math.round((this.sr * HEAD_MS) / 1000) * 2));
     const at = dry ? Date.now() + this.latency + HEAD_MS : u.playEnd;
-    const len = Math.round((pcm.length / 2 / this.sr) * 1000);
+    const ms = (sound: Buffer) => (sound.length / 2 / this.sr) * 1000;
     u.player.stdin.write(pcm);
-    u.playEnd = at + len;
+    u.playEnd = at + ms(pcm);
     if (first) this.broadcast({ type: 'speaking', on: true });
-    const shapes = visemes(phonemes, envelope(pcm, this.sr));
-    this.broadcast({ type: 'mouth', at, shapes, len, ...(mood ? { mood } : {}) });
+    u.sound = more && u.sound ? Buffer.concat([u.sound, pcm]) : pcm;
+    const shapes = visemes(phonemes, envelope(u.sound, this.sr));
+    const len = Math.round(ms(u.sound));
+    this.broadcast({ type: 'mouth', at: Math.round(u.playEnd - ms(u.sound)), shapes, len, ...(mood ? { mood } : {}) });
   }
 
   private finishIfDone(u: Utterance): void {

@@ -38,6 +38,7 @@ const TABLE: Record<string, Viseme | 'next' | 'prev'> = {
   u: 'pucker',
   ʊ: 'pucker',
   w: 'pucker',
+  ɥ: 'pucker',
   y: 'pucker',
   ø: 'round',
   œ: 'round',
@@ -48,18 +49,23 @@ const TABLE: Record<string, Viseme | 'next' | 'prev'> = {
   l: 'tongue',
   ɫ: 'tongue',
   n: 'tongue',
+  ɲ: 'tongue',
   θ: 'th',
   ð: 'th',
   h: 'next',
   ʔ: 'next',
   ˈ: 'next',
   ˌ: 'next',
+  // French's r, in the throat: the mouth stays half open
+  ʁ: 'mid',
+  // the tilde of a nasal vowel (ɑ̃, ɔ̃, ɛ̃, œ̃), a character of its own after it
+  '\u{303}': 'prev',
   ː: 'prev',
   ʲ: 'prev',
   ' ': 'prev',
 };
 // the quick consonants the lips do not shape (any sound not in the table is one, with its teeth together)
-const WEAK = new Set([...'tdszkɡgŋɾxçjɹrʃʒ']);
+const WEAK = new Set([...'tdszkɡgŋɾxçjɹrʁʃʒ']);
 const REST = /^[\^$_.,!?;:…—–-]+$/;
 // a word gap this long (ms) is a pause: the mouth closes
 const PAUSE = 120;

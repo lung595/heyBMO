@@ -1,7 +1,8 @@
 """BMO's voice: Piper with assets/voice/bmo.onnx, kept warm by the daemon (speech.ts) as long as it runs.
 
 stdin, JSON lines:  {"type": "say", "id": "r3", "text": "...", "mood": "happy"}  |  {"type": "cancel"}
-                    {"type": "phonemes", "id": "p1", "text": "..."}  (the expressive voice asks: no sound)
+                    {"type": "phonemes", "id": "p1", "text": "...", "lang": "fr"}  (the expressive voice asks: no
+                    sound; lang: English without it)
 stdout, JSON lines: {"type": "ready", "sr": 22050}
                     {"type": "chunk", "id": "r3", "pcm": "<base64 s16le mono>", "phonemes": [["h", 0.0, 0.09], ...]}
                     {"type": "done", "id": "r3"}
@@ -73,6 +74,17 @@ def trimmed(pcm, al):
     return pcm, al
 
 
+# the text's phonemes alone, its sentences one after the other. The voice is English: French is espeak's, for a
+# sentence VoxCPM2 says
+def phonemes(text, lang):
+    own = voice.config.espeak_voice
+    voice.config.espeak_voice = "fr" if lang == "fr" else own
+    try:
+        return " ".join("".join(s) for s in voice.phonemize(text))
+    finally:
+        voice.config.espeak_voice = own
+
+
 jobs = queue.Queue()
 generation = 0  # a cancel bumps it: a job from an older generation stops
 
@@ -103,8 +115,8 @@ while True:
         break
     if job["gen"] != generation:
         continue
-    if job["type"] == "phonemes":  # the text's phonemes alone, its sentences one after the other
-        emit({"type": "phonemes", "id": job["id"], "phonemes": " ".join("".join(s) for s in voice.phonemize(job["text"]))})
+    if job["type"] == "phonemes":
+        emit({"type": "phonemes", "id": job["id"], "phonemes": phonemes(job["text"], job.get("lang"))})
         continue
     for ch in voice.synthesize(job["text"], CONFIG, include_alignments=True):
         if job["gen"] != generation:
