@@ -6,7 +6,8 @@
 // The `qs.*` imports are not modules on disk: Quickshell makes them from the running shell's root. So the
 // DMS shell (DMS_SHELL_DIR, else the running one, else the installed one) is mirrored into a scratch tree
 // with a qmldir per folder, and qmllint gets that tree. Without DMS or Quickshell (CI), the files that
-// import them are skipped and listed; the rest is still linted.
+// import them are skipped and listed; the rest is still linted, but for the types those files give it (they cannot
+// be resolved there).
 import { execFileSync, spawnSync } from 'node:child_process';
 import {
   existsSync,
@@ -104,7 +105,12 @@ if (lint) {
     // absolute paths: given a relative one, qmllint misses the singletons its folder's qmldir declares
     const r = spawnSync(
       qmllint,
-      [...(tree ? ['-I', tree] : []), '--max-warnings', '0', ...linted.map((f) => join(repo, f))],
+      [
+        ...(tree ? ['-I', tree] : []),
+        ...(skipped.length ? ['--import', 'disable', '--unresolved-type', 'disable'] : []),
+        ...['--max-warnings', '0'],
+        ...linted.map((f) => join(repo, f)),
+      ],
       {
         cwd: repo,
         encoding: 'utf8',
