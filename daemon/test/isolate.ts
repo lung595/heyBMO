@@ -4,7 +4,7 @@
 // files (/clear), and a daemon it starts can never call a real API with the user's key. The message's time line is
 // off but where tested.
 import '../../test/tmp.ts';
-import { mkdirSync, mkdtempSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -19,6 +19,11 @@ process.env.XDG_DATA_HOME = join(root, 'data');
 // no Claude Code plugin of the user's (BMO borrows two skills from there)
 process.env.CLAUDE_CONFIG_DIR = join(root, 'claude');
 process.env.BMO_HISTORY ??= join(root, 'history.json');
+// nor the real podman (a daemon asks it for the search engine's image as it starts): the store it would make in the
+// temp data folder cannot be removed everywhere (GitHub's runners)
+mkdirSync(join(root, 'bin'));
+writeFileSync(join(root, 'bin/podman'), '#!/bin/sh\nexit 127\n', { mode: 0o755 });
+process.env.PATH = `${join(root, 'bin')}:${process.env.PATH}`;
 // never the real expressive voice (it would load on the GPU): its tests point it at a fake
 process.env.BMO_EXPRESSIVE ??= join(root, 'expressive');
 // the brains get the exact text (conversation.test.ts checks the time line on its own)
