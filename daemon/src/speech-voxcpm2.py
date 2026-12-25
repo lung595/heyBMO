@@ -48,6 +48,7 @@ VOICE = os.path.join(HOME, "voxcpm2/voice")
 os.environ["HF_HOME"] = os.path.join(HOME, "voxcpm2/hf")  # whatever the session's: the model is there
 os.environ.setdefault("TOKENIZERS_PARALLELISM", "false")
 SR = 48000  # what it sends, the model's own rate
+END_S = 1.5  # silent this long, a sentence is over (its own pauses: 1 s at most): the model may go on, in silence
 PIECE = 500  # letters: a longer sentence is cut between two words, or the model would stop before its end
 
 
@@ -224,7 +225,9 @@ def stream(job, text):
             if dropped(job):
                 break
             more, sound = len(sound) > 0, np.concatenate([sound, y])
-            chunk(job, y, spread(chars, voiced(sound), over), "expressive", more=more)
+            heard = voiced(sound)
+            over = over or any(heard) and not any(heard[-round(END_S * 100) :])
+            chunk(job, y, spread(chars, heard, over), "expressive", more=more)
         return True
     except Exception as e:  # out of VRAM, a CUDA error: the worker goes on
         print(f"bmo voice: {e}", file=sys.stderr)

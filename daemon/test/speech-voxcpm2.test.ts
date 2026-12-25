@@ -35,7 +35,8 @@ class ResampleStream:
 );
 await put('py/voxcpm/modules/minicpm4/cache.py', 'class StaticKVCache:\n    def __init__(self, max_length): pass\n');
 await put('py/voxcpm/model/voxcpm2.py', 'LoRAConfig = dict\n');
-// the model: 20 pieces of 0.16 s, 30 ms each; "memory" in the text: it runs out of it at the third
+// the model: 20 pieces of 0.16 s, 30 ms each; "memory" in the text: it runs out of it at the third; "endless": it goes
+// on in silence after them
 await put(
   'py/voxcpm/__init__.py',
   `import json, os, time
@@ -52,11 +53,11 @@ class Model:
     def _generate_with_prompt_cache(self, target_text, prompt_cache, inference_timesteps, cfg_value, **k):
         log(text=target_text, prompt=prompt_cache["prompt"], steps=inference_timesteps, cfg=cfg_value)
         try:
-            for i in range(20):
+            for i in range(200 if "endless" in target_text else 20):
                 time.sleep(0.03)
                 if i == 2 and "memory" in target_text: raise RuntimeError("CUDA out of memory")
                 log(step=i)
-                yield Sound(np.full(7680, 0.1, "f")), None, None
+                yield Sound(np.full(7680, 0.1 if i < 20 else 0, "f")), None, None
         finally:
             log(closed=True)
 class VoxCPM:
@@ -215,6 +216,21 @@ test('a sentence longer than the model says at once is cut between words, and al
     const asked = (await w.asked()).map((a) => a.text);
     assert.equal(asked.length, 2);
     assert.equal(asked.join(' '), text);
+  } finally {
+    w.kill();
+  }
+});
+
+test('the model goes on in silence after the words: the sentence ends there', { skip }, async () => {
+  const w = await start(VOICE);
+  try {
+    w.send({ type: 'say', id: 'u1', text: 'This one is endless.' });
+    w.send({ type: 'say', id: 'u2', text: 'And then this one.' });
+    await w.done('u2');
+    // 1.5 s of silence, in pieces of 0.08 s once played faster
+    assert.ok(w.of('u1').length > 20 && w.of('u1').length <= 41, String(w.of('u1').length));
+    assert.equal(w.end('u1')?.failed, undefined);
+    assert.equal(w.of('u2').length, 21);
   } finally {
     w.kill();
   }
