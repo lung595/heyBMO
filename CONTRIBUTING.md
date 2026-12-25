@@ -5,7 +5,7 @@ Read [ARCHITECTURE.md](ARCHITECTURE.md) first: it says what lives where and how 
 ## Install
 
 You need DMS 2.1 or later on niri, Node 22.18 or later (it runs the TypeScript directly), a brain (the
-`claude` CLI signed in, an API key with `secret-tool`, or a local model server), for dictation whisper.cpp (`scripts/install-whisper.sh`), and for BMO's voice Piper (`scripts/install-voice.sh`; `BMO_PIPER` points to another venv's python). The expressive voice (optional, a CUDA GPU) reads `~/.local/share/heybmo/expressive` (`BMO_EXPRESSIVE`): `venv/` (Chatterbox, transformers, librosa, parselmouth), `hf/` (`HF_HOME` with Chatterbox's multilingual weights and wav2vec2-base-960h), `ref.wav` (bmo.onnx's voice), `fish/` (`venv/` with fish-speech 1.5, `checkpoint/` with its CC-BY-NC-SA-4.0 weights, `fish.wav` + `fish.txt`: the Fish Audio BMO voice's sample and its transcript) and `rvc/` (`venv/`, `applio/`, `bmo.pth`, `bmo.index`); there is no installer yet, symlinks into the voice lab do. The kept interjection takes go to `cache/<voice>/` there: `BMO_VOICE_EXPRESSIVE=<voice> <venv>/bin/python daemon/src/speech-expressive.py --takes` makes them (delete the folder to make them again; a `<word>_none` file means no take was good, `done` that all are made), then their mouth marks (`<take>.json`: the take's phonemes timed on its sound by `daemon/src/speech_align.py`, which the voice also runs in the background for takes that have none; its model is fetched once and kept in `aligner/`, 603 MB; delete a `.json` to make it again). The lines and takes heyBMO ships have theirs beside them (`assets/voice/**/*.json`): after changing one, or adding a recorded line to `CLIPS` in `speech.ts`, run `<venv>/bin/python scripts/mouth-marks.py`. For the checks, Qt 6's `qmllint` and
+`claude` CLI signed in, an API key with `secret-tool`, or a local model server), for dictation whisper.cpp (`scripts/install-whisper.sh`), and for BMO's voice Piper (`scripts/install-voice.sh`; `BMO_PIPER` points to another venv's python). The expressive voice (optional, a CUDA GPU) reads `~/.local/share/heybmo/expressive` (`BMO_EXPRESSIVE`): `venv/` (Chatterbox, transformers, librosa, parselmouth), `hf/` (`HF_HOME` with Chatterbox's multilingual weights and wav2vec2-base-960h), `ref.wav` (bmo.onnx's voice), `fish/` (`venv/` with fish-speech 1.5, `checkpoint/` with its CC-BY-NC-SA-4.0 weights, `fish.wav` + `fish.txt`: the Fish Audio BMO voice's sample and its transcript) and `rvc/` (`venv/`, `applio/`, `bmo.pth`, `bmo.index`); there is no installer yet, symlinks into the voice lab do. The kept interjection takes go to `cache/<voice>/` there: `BMO_VOICE_EXPRESSIVE=<voice> <venv>/bin/python daemon/src/speech-expressive.py --takes` makes them (delete the folder to make them again; a `<word>_none` file means no take was good, `done` that all are made), then their mouth marks (`<take>.json`: the take's phonemes timed on its sound by `daemon/src/speech_align.py`, which the voice also runs in the background for takes that have none; its model is fetched once and kept in `aligner/`, 603 MB; delete a `.json` to make it again). The lines and takes heyBMO ships have theirs beside them (`assets/voice/**/*.json`): after changing one, or adding a recorded line to `CLIPS` in `speech.ts`, run `<venv>/bin/python scripts/mouth-marks.py`. VoxCPM2, a voice cloned from your own clips, has its folder in there too ([Make a VoxCPM2 voice](#make-a-voxcpm2-voice)). For the checks, Qt 6's `qmllint` and
 `qmlformat` (on Fedora: `qt6-qtdeclarative-devel`; set `QMLLINT`, `QMLFORMAT` or `QT_ROOT_DIR` if they are
 elsewhere).
 
@@ -42,7 +42,7 @@ Enable heyBMO in DMS's plugin settings, then bind `dms ipc call heybmo toggle` t
 - `BMO_VOICE_VOLUME=0` (or `BMO_VOICE_TARGET=<sink>`) in the daemon's environment keeps his voice silent while you test.
   `BMO_VOICE_LATENCY_MS` fixes how long a sound takes to be heard (his mouth is timed on it) instead of asking
   PipeWire for the output's latency (`daemon/src/latency.ts`).
-- The expressive voice's knobs: `BMO_VOICE_EXPRESSIVE` (`hybrid-bmo`, `hybrid-fish`, `m3`, `fish`, `fast`; the daemon passes Settings' one), `BMO_VOICE_RVC=1` (RVC on M3's sentences), `BMO_VOICE_RETRIES` (2),
+- The expressive voice's knobs: `BMO_VOICE_EXPRESSIVE` (`hybrid-bmo`, `hybrid-fish`, `m3`, `fish`, `fast`, `voxcpm2`; the daemon passes Settings' one), `BMO_VOICE_RVC=1` (RVC on M3's sentences), `BMO_VOICE_RETRIES` (2),
   `BMO_VOICE_BUDGET_S` (3 s per sentence before the light voice says it), `BMO_VOICE_IDLE_MS` (Settings › General › Sleep after, 5 minutes), `TORCHINDUCTOR_CACHE_DIR`
   (`~/.cache/heybmo/inductor`, T3's compiled graphs: delete it after a torch update if the voice stays uncompiled).
   `BMO_VOICE_DEVICE` (`cuda`, `xpu`, `rocm`): the GPU the worker runs on; the daemon gives the one the voice was
@@ -201,6 +201,56 @@ A folder under `skills/` with a `SKILL.md` (front matter `name` and `description
 daemon copies it once into `~/.local/share/heybmo/skills` (a user who deleted it does not get it back), and
 every brain lists it in the prompt and loads it with `load_skill`. Skills of the user's Claude Code other than
 caveman and ponytail (`BORROWED`, `shared/skills.ts`) never reach BMO.
+
+### Make a VoxCPM2 voice
+
+Settings › Expressive voice › VoxCPM2 speaks with a voice cloned from clips you give it, on an NVIDIA card with 7.5 GB
+of memory free. **A voice cloned from a real person needs that person's consent**, and its clips, their texts and an
+adapter trained on them stay on your PC: never in this repo, an issue or a pull request. There is no installer: make
+the folder by hand (about 15 GB).
+
+```sh
+mkdir -p ~/.local/share/heybmo/expressive/voxcpm2/voice && cd ~/.local/share/heybmo/expressive/voxcpm2
+uv venv --python 3.12 venv && uv pip install --python venv/bin/python voxcpm==2.0.3
+HF_HOME="$PWD/hf" venv/bin/hf download openbmb/VoxCPM2
+```
+
+Then put in `voice/` one clip of the voice for its timbre and one per mood (WAV, 3 to 10 s, one person, no music nor
+noise), each mood's acted the way BMO should sound in it, and `voice.json`:
+
+```json
+{
+  "reference": "timbre.wav",
+  "moods": {
+    "neutral": { "clip": "calm.wav", "text": "The exact words of the clip, as they are said." },
+    "excited": { "clip": "loud.wav", "text": "Its exact words too!" }
+  },
+  "slow": 0.67,
+  "cfg": 1.6,
+  "steps": 10,
+  "adapter": "adapter",
+  "strength": 1,
+  "exclaim": "keep",
+  "en": { "clips": true }
+}
+```
+
+- `moods`: `neutral` at least, which also speaks for the moods with no clip (excited, happy, sad, question, proud,
+  sleepy).
+- `slow`: the speed the clips are cloned at, 1 as they are. Under 1 a high voice comes out more alive.
+- `cfg` (how closely it follows the clip and the text) and `steps` (more is slower).
+- `adapter`, `strength`: optional, a folder in `voice/` with a LoRA adapter trained with VoxCPM's own scripts on clips
+  at that same speed (`lora_config.json`, `lora_weights.safetensors`).
+- `exclaim`: optional, how "!" is written for the model: `"keep"`, or what to put instead, such as `"."` when the voice
+  goes up at the end of an exclamation.
+- `en`: optional, what English does otherwise: its own `cfg` and `strength`; `"clips": false` to clone the timbre
+  alone, for clips in another language whose accent comes through, with `styles` (`{"sad": "a sad, slow voice"}`) to
+  say each mood.
+
+The worker reads it at each start (after Sleep after, or when the setting changes). The very first one takes over a
+minute, while torch compiles the model, and the light voice speaks meanwhile; the next ones about 20 s. If it is wrong, the light voice
+speaks and `~/.local/state/heybmo/daemon.log` says what to correct. `node scripts/perf/voice.ts try voxcpm2` times it
+on 20 sentences and keeps their sound.
 
 ### Add a setting
 

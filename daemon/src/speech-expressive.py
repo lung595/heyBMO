@@ -52,16 +52,13 @@ import subprocess
 import sys
 import threading
 import time
-from math import gcd
 
 ctypes.CDLL(None).prctl(15, b"bmo-voice", 0, 0, 0)  # PR_SET_NAME, first: the process list shows BMO Voice
-PROTO = sys.stdout  # the protocol's channel: anything a library prints goes to stderr
-sys.stdout = sys.stderr
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+# first: it keeps stdout for the protocol
+from speech_shared import Light, dropped, emit, jobs, mood_of, pieces, reader, resample, s16, wait_loaded  # noqa: E402
 
 import numpy as np  # noqa: E402
-from scipy.signal import resample_poly  # noqa: E402
-
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from speech_align import viterbi  # noqa: E402
 from speech_marks import phoneme_marks  # noqa: E402
 
@@ -94,34 +91,12 @@ MOODS = {
 RETRIES = int(os.environ.get("BMO_VOICE_RETRIES", "2"))
 # a sentence is not generated again once this much time went into it: the light voice says it instead
 BUDGET_S = float(os.environ.get("BMO_VOICE_BUDGET_S", "3"))
-# a reply that comes while the voice still loads (about 10 s from the Island opening) waits for it, at most this
-# long: the light voice would say it at once, but it is another voice, and the user hears it as a worse one
-LOAD_WAIT_S = float(os.environ.get("BMO_VOICE_LOAD_WAIT_S", "40"))
 MAX_CER = 0.35
 # S3Gen's flow steps (Chatterbox: 10): the voice lab heard no difference at 5, and it halves the flow's time
 FLOW_STEPS = 5
 # the GPU, as installed (speech.ts gives it, from the installer's device file): torch calls ROCm's GPU "cuda" too
 DEVICE = os.environ.get("BMO_VOICE_DEVICE") or "cuda"
 TORCH_DEVICE = "xpu" if DEVICE == "xpu" else "cuda"
-
-
-def emit(obj):
-    with lock:
-        PROTO.write(json.dumps(obj, ensure_ascii=False) + "\n")
-        PROTO.flush()
-
-
-def resample(y, sr_from, sr_to):
-    if sr_from == sr_to:
-        return y
-    g = gcd(sr_from, sr_to)
-    try:
-        return resample_poly(y, sr_to // g, sr_from // g).astype(np.float32)
-    except AttributeError:
-        # scipy looks for torch.Tensor while load() still imports torch (a sentence said by the light voice then):
-        # a plain interpolation, rather than the worker dying with the sentence
-        n = round(len(y) * sr_to / sr_from)
-        return np.interp(np.arange(n) * sr_from / sr_to, np.arange(len(y)), y).astype(np.float32)
 
 
 # Loudness (dB) of a replayed interjection against the sentence it starts: a whisper or a hum a touch under, an
@@ -158,10 +133,6 @@ def edge_f0(y, end, sr=SR):
     if len(t) < 2:
         return None
     return float(np.median(f[f > 0][t >= t[-1] - 0.15 if end else t <= t[0] + 0.15]))
-
-
-def s16(y):
-    return (np.clip(y, -1, 1) * 32767).astype("<i2").tobytes()
 
 
 # a child process dies with this one (PR_SET_PDEATHSIG): unloading the voice frees all its VRAM
@@ -229,17 +200,6 @@ def normtext(text):
     for pat, rep in SPELLING:
         text = re.sub(pat, rep, text, flags=re.I)
     return text
-
-
-# The text's sentences, one under eight words joined to the next (short ones are where Chatterbox glitches most)
-def pieces(text):
-    out = []
-    for s in re.split(r"(?<=[.!?…])\s+", text.strip()):
-        if out and len(out[-1].split()) < 8:
-            out[-1] += " " + s
-        elif s:
-            out.append(s)
-    return out
 
 
 def letters(text):
@@ -335,53 +295,6 @@ def whisper(takes, sr):
             t = open(f + ".txt").read() if os.path.exists(f + ".txt") else ""
             out.append(" ".join(re.sub(r"[^\w' -]", " ", t.lower()).split()))
         return out
-
-
-# ── The light voice, for what the expressive one cannot say ──
-
-
-class Light:
-    def __init__(self):
-        python = os.environ.get("BMO_PIPER") or os.path.expanduser("~/.local/share/heybmo/piper/bin/python")
-        self.p = subprocess.Popen(
-            [python, os.path.join(HERE, "speech-worker.py")], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True
-        )
-        self.sr = json.loads(self.p.stdout.readline())["sr"]
-        self.n = 0
-        # the load thread asks phonemes while the main thread says a line: each reads the child's stdout to its own
-        # answer and drops the rest, so one at a time
-        self.lock = threading.Lock()
-
-    # the text's phonemes (espeak IPA, one character each), without a sound
-    def phonemes(self, text):
-        with self.lock:
-            self.n += 1
-            jid = f"p{self.n}"
-            self.p.stdin.write(json.dumps({"type": "phonemes", "id": jid, "text": text}) + "\n")
-            self.p.stdin.flush()
-            for line in self.p.stdout:
-                m = json.loads(line)
-                if m.get("id") == jid:
-                    return list(m["phonemes"])
-            return []
-
-    # -> [(float32 sound at SR, Piper's phonemes)], one per sentence
-    def say(self, text):
-        with self.lock:
-            self.n += 1
-            jid = f"l{self.n}"
-            self.p.stdin.write(json.dumps({"type": "say", "id": jid, "text": text}) + "\n")
-            self.p.stdin.flush()
-            out = []
-            for line in self.p.stdout:
-                m = json.loads(line)
-                if m.get("id") != jid:
-                    continue
-                if m["type"] == "done":
-                    break
-                y = np.frombuffer(base64.b64decode(m["pcm"]), "<i2").astype(np.float32) / 32768
-                out.append((resample(y, self.sr, SR), m["phonemes"]))
-            return out
 
 
 # ── RVC, back to bmo.onnx's timbre ──
@@ -826,28 +739,9 @@ class Expressive:
         return y * (0.8 / max(1e-6, float(np.abs(y).max()))), marks, tries
 
 
-lock = threading.Lock()
 light = None  # the light voice (main starts it): what the expressive one cannot say, and the phonemizer
-jobs = queue.Queue()
-generation = 0  # a cancel bumps it: a job from an older generation stops
 engine = None
 loaded = threading.Event()  # the load ended: engine is the voice, or None if it failed
-
-
-def reader():
-    global generation
-    for line in sys.stdin:
-        try:
-            msg = json.loads(line)
-        except ValueError:
-            continue
-        if msg.get("type") == "cancel":
-            generation += 1
-            while not jobs.empty():
-                jobs.get_nowait()
-        elif msg.get("type") == "say":
-            jobs.put({**msg, "gen": generation})
-    jobs.put(None)  # stdin closed: finish what waits, then quit
 
 
 def load():
@@ -877,11 +771,6 @@ def opening(job, text):
     return head[1]
 
 
-# the mood a chunk goes back with: the mouth plays it
-def mood_of(job):
-    return {"mood": job["mood"]} if job.get("mood") else {}
-
-
 # The takes made here have no mouth marks of their own yet (the shipped ones come with theirs): speech_align.py times
 # their sounds on the recordings, apart from the voice, at the lowest priority. take_marks reads what it wrote at the
 # next use of a take; until then, and without its model, a take has the letter timings
@@ -899,7 +788,7 @@ def mark_takes(wait=False):
 
 def main():
     global light
-    light = Light()
+    light = Light(SR)
     threading.Thread(target=reader, daemon=True).start()
     threading.Thread(target=load, daemon=True).start()
     emit({"type": "ready", "sr": SR})
@@ -916,12 +805,9 @@ def main():
             continue
         if job is None:
             break
-        if not job.get("now"):  # a line of a fall or a gag is said at once, by the light voice if need be
-            end = time.monotonic() + LOAD_WAIT_S  # in steps: a cancel frees the queue for the next job at once
-            while job["gen"] == generation and not loaded.wait(0.1) and time.monotonic() < end:
-                pass
+        wait_loaded(job, loaded)
         for text in pieces(job["text"]):
-            if job["gen"] != generation:
+            if dropped(job):
                 break
             y, marks, tries = None, None, 0
             try:  # out of VRAM, a CUDA error, odd audio: the light voice says this sentence, the worker goes on
@@ -932,7 +818,7 @@ def main():
                     y, marks, tries = engine.say(text, job.get("mood"))
             except Exception as e:
                 print(f"bmo voice: {e}", file=sys.stderr)
-            if job["gen"] != generation:
+            if dropped(job):
                 break
             if y is None:
                 for pcm, ph in light.say(text):

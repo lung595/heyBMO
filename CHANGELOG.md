@@ -3,6 +3,12 @@
 All notable changes to Bmo are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+### Added
+
+- **A voice of your own, with VoxCPM2**: Settings › Voice › Expressive voice has a new choice that clones a voice from clips you give it, one per mood, and streams: his first words come within about a tenth of a second, with his mouth in sync. It needs an NVIDIA card with 7.5 GB of memory free and a folder you make yourself (CONTRIBUTING.md, "Make a VoxCPM2 voice"); without them the light voice speaks. A voice cloned from a real person needs that person's consent.
+
 ## 0.11.1 - 2026-12-22
 
 ### Changed

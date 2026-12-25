@@ -650,6 +650,17 @@ test('removing: the light voice takes the expressive one; packages only when BMO
   assert.ok(existsSync(join(f.data, 'install.json')), 'and his settings');
 });
 
+test("removing the expressive voice keeps VoxCPM2's folder: the user's own clips", async () => {
+  const f = await fake();
+  const voice = join(f.data, 'expressive', 'voxcpm2', 'voice');
+  await mkdir(join(f.data, 'expressive', 'venv'), { recursive: true });
+  await mkdir(voice, { recursive: true });
+  await writeFile(join(voice, 'voice.json'), '{}');
+  await f.inst.removeAll();
+  assert.ok(!existsSync(join(f.data, 'expressive', 'venv')));
+  assert.ok(existsSync(join(voice, 'voice.json')));
+});
+
 test('removing: packages that need the ones BMO installed keep him from removing anything', async () => {
   const f = await fake();
   await f.inst.start(['build']);

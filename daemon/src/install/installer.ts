@@ -656,7 +656,12 @@ export class Installer {
         // with the GPU code its worker keeps (speech.ts)
         await gone(join(this.cache, 'cuda'));
         await gone(join(this.cache, 'neo'));
-        return gone(p.expressive);
+        // VoxCPM2's folder stays: the user's own clips, which BMO did not install. A folder that is a link only loses
+        // the link
+        if (!existsSync(join(p.expressive, 'voxcpm2')) || (await lstat(p.expressive)).isSymbolicLink())
+          return gone(p.expressive);
+        for (const f of await readdir(p.expressive)) if (f !== 'voxcpm2') await gone(join(p.expressive, f));
+        return;
       case 'whisper':
         return gone(join(this.data, 'whisper'));
       case 'wmodel':

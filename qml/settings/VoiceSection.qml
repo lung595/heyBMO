@@ -88,6 +88,10 @@ Column {
                     {
                         "value": "fast",
                         "label": "Fast"
+                    },
+                    {
+                        "value": "voxcpm2",
+                        "label": "VoxCPM2"
                     }
                 ]
                 value: section.store.expressiveVoice

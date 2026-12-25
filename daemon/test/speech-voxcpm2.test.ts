@@ -1,0 +1,258 @@
+// VoxCPM2's worker (speech-voxcpm2.py), the real one, on the PC's python with a fake model, a fake Piper and stand-ins
+// for the libraries its venv brings: what the model is asked, the chunks and their phonemes, a cancel mid-sentence, and
+// the light voice when a sentence fails or voice.json is wrong. It needs numpy: skipped without.
+import assert from 'node:assert/strict';
+import { type ChildProcessByStdio, execFileSync, spawn, spawnSync } from 'node:child_process';
+import { chmod, mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import type { Readable, Writable } from 'node:stream';
+import { test } from 'node:test';
+
+const SRC = join(import.meta.dirname, '../src');
+const skip = spawnSync('python3', ['-c', 'import numpy']).status === 0 ? false : 'no numpy here';
+const dir = await mkdtemp(join(tmpdir(), 'bmo-voxcpm2-'));
+const put = async (f: string, s: string) => {
+  await mkdir(dirname(join(dir, f)), { recursive: true });
+  await writeFile(join(dir, f), s);
+};
+
+// the libraries: one second of sound takes 1/slow to say, as with the real ones
+await put('py/scipy/signal.py', 'def resample_poly(y, up, down):\n    return y[: len(y) * up // down]\n');
+await put('py/torch.py', 'class cuda:\n    empty_cache = staticmethod(lambda: None)\n');
+await put(
+  'py/soundfile.py',
+  'import numpy as np\nread = lambda f, **k: (np.zeros((4800, 1), "f"), 48000)\nwrite = lambda f, *a, **k: open(f, "w").close()\n',
+);
+await put(
+  'py/soxr.py',
+  `import numpy as np
+resample = lambda y, a, b, **k: y
+class ResampleStream:
+    def __init__(self, a, b, *_, **k): self.by = b / a
+    def resample_chunk(self, y, last=False): return np.full(round(len(y) * self.by), y[0], "f")
+`,
+);
+await put('py/voxcpm/modules/minicpm4/cache.py', 'class StaticKVCache:\n    def __init__(self, max_length): pass\n');
+await put('py/voxcpm/model/voxcpm2.py', 'LoRAConfig = dict\n');
+// the model: 20 pieces of 0.16 s, 30 ms each; "memory" in the text: it runs out of it at the third
+await put(
+  'py/voxcpm/__init__.py',
+  `import json, os, time
+import numpy as np
+def log(**o):
+    with open(os.environ["MODEL_LOG"], "a") as f: f.write(json.dumps(o) + "\\n")
+class Sound:
+    def __init__(self, y): self.y = y
+    squeeze = float = cpu = lambda self: self
+    numpy = lambda self: self.y
+class Model:
+    sample_rate = 48000
+    def build_prompt_cache(self, prompt_text=None, **k): return {"prompt": prompt_text}
+    def _generate_with_prompt_cache(self, target_text, prompt_cache, inference_timesteps, cfg_value, **k):
+        log(text=target_text, prompt=prompt_cache["prompt"], steps=inference_timesteps, cfg=cfg_value)
+        try:
+            for i in range(20):
+                time.sleep(0.03)
+                if i == 2 and "memory" in target_text: raise RuntimeError("CUDA out of memory")
+                log(step=i)
+                yield Sound(np.full(7680, 0.1, "f")), None, None
+        finally:
+            log(closed=True)
+class VoxCPM:
+    tts_model = Model()
+    @classmethod
+    def from_pretrained(cls, name, **k): return cls()
+`,
+);
+// Piper: its phonemes are the text's letters, its sound 0.1 s
+await put(
+  'piper',
+  `#!/usr/bin/env node
+const out = (o) => process.stdout.write(JSON.stringify(o) + '\\n');
+out({ type: 'ready', sr: 24000 });
+require('readline').createInterface({ input: process.stdin }).on('line', (l) => {
+  const m = JSON.parse(l);
+  if (m.type === 'phonemes') return out({ type: 'phonemes', id: m.id, phonemes: m.text });
+  out({ type: 'chunk', id: m.id, pcm: Buffer.alloc(4800).toString('base64'), phonemes: [['l', 0, 0.1]] });
+  out({ type: 'done', id: m.id });
+});
+`,
+);
+await chmod(join(dir, 'piper'), 0o755);
+
+const VOICE = {
+  reference: 'ref.wav',
+  moods: { neutral: { clip: 'calm.wav', text: 'Calm words.' }, excited: { clip: 'loud.wav', text: 'Loud words!' } },
+  slow: 0.5,
+  cfg: 2,
+  steps: 9,
+  exclaim: '.',
+  en: { cfg: 1.5 },
+};
+type Chunk = {
+  type: string;
+  id: string;
+  pcm: string;
+  phonemes: [string, number, number][];
+  more?: boolean;
+  mood?: string;
+  engine: string;
+};
+
+// a worker in a folder of its own with this voice.json
+let count = 0;
+async function start(voice: unknown) {
+  const home = `home${++count}`;
+  await put(`${home}/voxcpm2/voice/voice.json`, typeof voice === 'string' ? voice : JSON.stringify(voice));
+  for (const f of ['ref', 'calm', 'loud']) await put(`${home}/voxcpm2/voice/${f}.wav`, '');
+  const model = join(dir, home, 'model.log');
+  await writeFile(model, '');
+  const p: ChildProcessByStdio<Writable, Readable, Readable> = spawn('python3', [join(SRC, 'speech-voxcpm2.py')], {
+    env: {
+      ...process.env,
+      PYTHONPATH: join(dir, 'py'),
+      PYTHONDONTWRITEBYTECODE: '1',
+      BMO_EXPRESSIVE: join(dir, home),
+      BMO_PIPER: join(dir, 'piper'),
+      MODEL_LOG: model,
+    },
+    stdio: ['pipe', 'pipe', 'pipe'],
+  });
+  const got: Chunk[] = [];
+  let [rest, err] = ['', ''];
+  p.stderr.on('data', (d) => {
+    err += d;
+  });
+  p.stdout.on('data', (d) => {
+    const all = (rest + d).split('\n');
+    rest = all.pop() ?? '';
+    got.push(...all.map((l) => JSON.parse(l)));
+  });
+  const until = async (ok: () => boolean) => {
+    const t0 = Date.now();
+    while (!ok()) {
+      if (Date.now() - t0 > 10_000) throw new Error(`timed out: ${err}`);
+      await new Promise((r) => setTimeout(r, 3));
+    }
+  };
+  await until(() => got.length > 0);
+  assert.deepEqual(got[0], { type: 'ready', sr: 48000 });
+  return {
+    got,
+    until,
+    err: () => err,
+    of: (id: string) => got.filter((m) => m.id === id && m.type === 'chunk'),
+    done: (id: string) => until(() => got.some((m) => m.id === id && m.type === 'done')),
+    send: (m: object) => p.stdin.write(`${JSON.stringify(m)}\n`),
+    // what the model was asked and did, after its warm-up
+    model: async () => {
+      const all = (await readFile(model, 'utf8')).split('\n').filter(Boolean);
+      return all.map((l) => JSON.parse(l)).slice(22);
+    },
+    asked: async () =>
+      (await readFile(model, 'utf8'))
+        .split('\n')
+        .filter((l) => l.includes('"text"'))
+        .slice(1)
+        .map((l) => JSON.parse(l)),
+    kill: () => p.kill(),
+  };
+}
+
+test('a sentence comes in chunks, its phonemes from its start, and voice.json says how it is asked', {
+  skip,
+}, async () => {
+  const w = await start(VOICE);
+  try {
+    w.send({ type: 'say', id: 'u1', text: 'Hey BMO ! Ready to go on an adventure ?', mood: 'excited' });
+    w.send({ type: 'say', id: 'u2', text: 'Salut Beemo ! On y va ?', mood: 'dreamy', lang: 'fr' });
+    await w.done('u2');
+    const chunks = w.of('u1');
+    assert.equal(chunks.length, 21, 'one per piece of the model, and the end of the resampler');
+    assert.deepEqual(
+      chunks.map((c) => c.more),
+      chunks.map((_, i) => i > 0),
+    );
+    // cloned at half speed, played twice as fast
+    const seconds = chunks.reduce((n, c) => n + Buffer.from(c.pcm, 'base64').length / 2 / 48000, 0);
+    assert.ok(Math.abs(seconds - 1.6) < 0.02, String(seconds));
+    for (const c of chunks) assert.deepEqual([c.mood, c.engine, c.phonemes[0][1]], ['excited', 'expressive', 0]);
+    assert.ok(chunks[0].phonemes.length < chunks[20].phonemes.length);
+    const [, at, len] = chunks[20].phonemes.at(-1) ?? ['', 0, 0];
+    assert.ok(Math.abs(at + len - 1.6) < 0.02, 'the last phonemes end with the sound');
+    assert.deepEqual(await w.asked(), [
+      { text: 'Hey Beemo. Ready to go on an adventure?', prompt: 'Loud words! ', steps: 9, cfg: 1.5 },
+      { text: 'Salut Bimo. On y va?', prompt: 'Calm words. ', steps: 9, cfg: 2 },
+    ]);
+  } finally {
+    w.kill();
+  }
+});
+
+test('a cancel mid-sentence: at most one more chunk, the model stops, and the next words come', { skip }, async () => {
+  const w = await start(VOICE);
+  try {
+    w.send({ type: 'say', id: 'u1', text: 'A long sentence that somebody cuts.' });
+    w.send({ type: 'say', id: 'u2', text: 'This one waits, and is never said.' });
+    await w.until(() => w.of('u1').length >= 3);
+    const before = w.of('u1').length;
+    w.send({ type: 'cancel' });
+    w.send({ type: 'say', id: 'u3', text: 'What comes after it.' });
+    await w.done('u3');
+    assert.ok(w.of('u1').length <= before + 1, `${before} then ${w.of('u1').length}`);
+    assert.equal(w.of('u2').length, 0);
+    assert.equal(w.of('u3').length, 21);
+    const steps = await w.model();
+    const closed = steps.findIndex((l) => l.closed);
+    assert.ok(closed > 0 && steps[closed - 1].step <= before + 1, 'the model did not finish the sentence');
+  } finally {
+    w.kill();
+  }
+});
+
+test('out of memory in a sentence: the light voice says that one, the worker goes on', { skip }, async () => {
+  const w = await start(VOICE);
+  try {
+    w.send({ type: 'say', id: 'u1', text: 'This one runs out of memory right in the middle.', mood: 'excited' });
+    w.send({ type: 'say', id: 'u2', text: 'And this one is fine again.' });
+    await w.done('u2');
+    assert.equal(w.of('u1').at(-1)?.engine, 'light');
+    assert.equal(w.of('u1').filter((c) => c.engine === 'light').length, 1);
+    assert.ok(!w.of('u1').at(-1)?.more, 'a sentence of its own for the mouth');
+    assert.ok(w.of('u2').every((c) => c.engine === 'expressive'));
+    assert.match(w.err(), /CUDA out of memory/);
+  } finally {
+    w.kill();
+  }
+});
+
+test('a wrong voice.json: the log says what is wrong, the light voice speaks', { skip }, async () => {
+  const { neutral } = VOICE.moods;
+  for (const [voice, says] of [
+    ['{ "slow": 1, }', /failed to load \(voice\.json: .*line 1/],
+    [{ ...VOICE, reference: 'gone.wav' }, /reference: 'gone\.wav' is not in the voice folder/],
+    [{ ...VOICE, moods: {} }, /moods needs neutral/],
+    [{ ...VOICE, moods: { neutral: { ...neutral, text: '' } } }, /moods\.neutral\.text/],
+    [{ ...VOICE, slow: 1.5 }, /slow: /],
+    [{ ...VOICE, cgf: 3 }, /unknown fields: cgf/],
+    [{ ...VOICE, adapter: 'adapter' }, /adapter: 'adapter' is not in the voice folder/],
+  ] as const) {
+    const w = await start(voice);
+    try {
+      w.send({ type: 'say', id: 'u1', text: 'Somebody must say this.' });
+      await w.done('u1');
+      assert.match(w.err(), says);
+      assert.deepEqual(
+        w.of('u1').map((c) => c.engine),
+        ['light'],
+      );
+    } finally {
+      w.kill();
+    }
+  }
+});
+
+test("a streamed sentence's phonemes: speech_marks.py's self-check", () => {
+  assert.equal(execFileSync('python3', ['-B', join(SRC, 'speech_marks.py')], { encoding: 'utf8' }), 'ok\n');
+});

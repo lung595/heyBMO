@@ -1,6 +1,7 @@
 // The engine behind his voice, in-process with fake workers: Settings › Voice engine and the PC pick the light
 // (Piper) or the expressive worker, a worker is unloaded after its idle time, a missing or broken expressive voice
-// gives the light one silently, and the expressive worker's sentences come with their mood and their phonemes.
+// gives the light one silently, the expressive worker's sentences come with their mood and their phonemes, and
+// VoxCPM2's come in chunks, with one mouth.
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
@@ -56,8 +57,18 @@ process.env.LOG_DIR = dir;
 process.env.BMO_VOICE_LATENCY_MS = '30'; // not this machine's output, whatever it is
 process.env.BMO_PIPER = join(dir, 'piper');
 process.env.BMO_EXPRESSIVE = exp;
-const { AUTO_FREE_MB, AUTO_ON, Speaker, pickEngine, onBattery, savingPower, voiceDeviceNow, freeMbOn, expressiveEnv } =
-  await import('../src/speech.ts');
+const {
+  AUTO_FREE_MB,
+  AUTO_ON,
+  Speaker,
+  pickEngine,
+  onBattery,
+  savingPower,
+  voiceDeviceNow,
+  freeMbOn,
+  expressiveEnv,
+  machine,
+} = await import('../src/speech.ts');
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const lines = async (f: string) => (await readFile(join(dir, f), 'utf8').catch(() => '')).split('\n').filter((s) => s);
@@ -110,6 +121,11 @@ test('the engine: light when asked, when files or a GPU are missing, or saving p
   assert.equal(pickEngine('auto', desk({ freeMb: vram(AUTO_FREE_MB.fish) }), 'fish'), 'expressive');
   assert.equal(pickEngine('auto', desk({ freeMb: vram(AUTO_FREE_MB.fish) }), 'm3'), 'light');
   assert.ok(AUTO_FREE_MB.fast < AUTO_FREE_MB['hybrid-fish']);
+  // VoxCPM2 holds about 6 GB: its free memory counts when it is asked for too
+  for (const setting of ['auto', 'expressive'] as const) {
+    assert.equal(pickEngine(setting, desk({ freeMb: vram(AUTO_FREE_MB.voxcpm2) }), 'voxcpm2'), 'expressive', setting);
+    assert.equal(pickEngine(setting, desk({ freeMb: vram(AUTO_FREE_MB.voxcpm2 - 1) }), 'voxcpm2'), 'light', setting);
+  }
 });
 
 test('on an Intel or AMD GPU: Expressive runs there, Auto only where AUTO_ON says it is quick enough', () => {
@@ -329,6 +345,86 @@ test('Auto, short of VRAM for its voice, starts the fast one (Nano) when it fits
     free = AUTO_FREE_MB.fast - 1;
     s.setEngine('auto', 'm3');
     assert.equal(s.loaded, 'light');
+  } finally {
+    s.close();
+  }
+});
+
+// VoxCPM2's folder, with a python that streams a sentence in three chunks of 0.1 s
+const STREAM = `#!/usr/bin/env node
+const out = (o) => process.stdout.write(JSON.stringify(o) + '\\n');
+require('fs').appendFileSync(process.env.LOG_DIR + '/worker.log', 'start voxcpm2 ' + process.pid + ' ' + process.argv[2] + '\\n');
+out({ type: 'ready', sr: 48000 });
+require('readline').createInterface({ input: process.stdin }).on('line', (l) => {
+  const m = JSON.parse(l);
+  if (m.type !== 'say') return;
+  const all = [['m', 0, 0.1], ['a', 0.1, 0.1], ['m', 0.2, 0.1]];
+  for (let i = 1; i <= 3; i++)
+    out({ type: 'chunk', id: m.id, pcm: Buffer.alloc(9600, 40).toString('base64'), more: i > 1, phonemes: all.slice(0, i), mood: m.mood });
+  out({ type: 'done', id: m.id });
+});
+`;
+const VOX = join(exp, 'voxcpm2');
+
+test('VoxCPM2: its folder missing, or too little free memory, and the light voice speaks', async () => {
+  assert.equal(machine('voxcpm2').installed, false, 'no folder');
+  await mkdir(join(VOX, 'venv/bin'), { recursive: true });
+  await mkdir(join(VOX, 'hf'));
+  await mkdir(join(VOX, 'voice'));
+  await writeFile(join(VOX, 'venv/bin/python'), STREAM);
+  await chmod(join(VOX, 'venv/bin/python'), 0o755);
+  assert.equal(machine('voxcpm2').installed, false, 'no voice.json');
+  await writeFile(join(VOX, 'voice/voice.json'), '{}');
+  assert.equal(machine('voxcpm2').installed, true);
+  let m = desk({ installed: false });
+  const evs: ServerEvent[] = [];
+  const s = new Speaker((e) => evs.push(e), { machine: () => m });
+  try {
+    for (const setting of ['expressive', 'auto'] as const) {
+      m = desk({ installed: false });
+      s.setEngine(setting, 'voxcpm2');
+      s.warm();
+      assert.equal(s.loaded, 'light', setting);
+      // room for the fast voice, not for this one: not the fast one either, it is not the voice the user made
+      m = desk({ freeMb: () => AUTO_FREE_MB.voxcpm2 - 1 });
+      s.warm();
+      assert.equal(s.loaded, 'light', setting);
+    }
+    const id = s.begin('reply');
+    s.add(id, 'The light voice says it.');
+    s.end(id);
+    await until(() => evs.some((e) => e.type === 'speaking' && !e.on));
+    assert.ok((await lines('worker.log')).includes('light The light voice says it.'));
+  } finally {
+    s.close();
+  }
+});
+
+test('VoxCPM2 streams: a sentence in chunks plays whole, with one mouth that starts with it and grows', async () => {
+  const evs: ServerEvent[] = [];
+  const s = new Speaker((e) => evs.push(e), { machine: () => desk() });
+  try {
+    s.setEngine('expressive', 'voxcpm2');
+    const id = s.begin('reply');
+    s.add(id, 'One sentence, in three chunks.', 'happy');
+    s.add(id, 'And here comes the second one.');
+    s.end(id);
+    await until(() => evs.some((e) => e.type === 'speaking' && !e.on));
+    assert.match((await lastStart('voxcpm2'))[3], /speech-voxcpm2\.py$/);
+    const mouths = evs.filter((e): e is Extract<ServerEvent, { type: 'mouth' }> => e.type === 'mouth');
+    assert.deepEqual(
+      mouths.map((m) => m.len),
+      [100, 200, 300, 100, 200, 300],
+    );
+    const [first, second] = [mouths.slice(0, 3), mouths.slice(3)];
+    assert.equal(new Set(first.map((m) => m.at)).size, 1, 'the same start, so the face goes on where it was');
+    assert.equal(new Set(second.map((m) => m.at)).size, 1);
+    assert.equal(second[0].at, first[0].at + 300, 'the next sentence right after');
+    assert.deepEqual(
+      first.map((m) => m.shapes.some(([, shape]) => shape === 'open')),
+      [false, true, true],
+    );
+    assert.deepEqual([first[2].mood, second[2].mood], ['happy', undefined]);
   } finally {
     s.close();
   }

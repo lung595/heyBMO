@@ -156,7 +156,7 @@ test('BMO plays every setting the page changes, and the brain and trust from the
     ['thinkDance', ['off', 'busy', 'new']],
     ['voice', ['off', 'dictation', 'always']],
     ['voiceEngine', ['light', 'expressive', 'auto']],
-    ['expressiveVoice', ['hybrid-bmo', 'hybrid-fish', 'm3', 'fish', 'fast']],
+    ['expressiveVoice', ['hybrid-bmo', 'hybrid-fish', 'm3', 'fish', 'fast', 'voxcpm2']],
     ['chatLang', ['fr', 'en', 'auto']],
     ['voiceLang', ['fr', 'en', 'auto']],
     ['dictationEngine', ['whisper', 'cohere']],

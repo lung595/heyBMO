@@ -349,8 +349,10 @@ the sentence's mood and the time its sound will be heard: now, plus what `pw-pla
 asks PipeWire for the default sink's latency each time he starts to speak, so Bluetooth earphones are followed).
 The face (`lipsync.mjs`, drawn by `mouth.mjs`) plays them 75 ms ahead of the sound, turning from shape to shape;
 in Spider-Verse one shape per held drawing, 50 ms ahead. The bar's and the Island's faces get the same events from
-the plugin's `Presence`. A recorded line's phonemes are in `<clip>.json` beside it. Two workers speak the same JSON-lines protocol (`say` with its text and mood, `cancel`; `ready`
-with the rate, a `chunk` per sentence, `done`), so another engine is one more worker:
+the plugin's `Presence`. A recorded line's phonemes are in `<clip>.json` beside it. The workers speak the same JSON-lines protocol (`say` with its text and mood, `cancel`; `ready`
+with the rate, a `chunk` per sentence, `done`), so another engine is one more worker. A voice that streams sends a
+sentence in several chunks, all but the first marked `more`, each with the phonemes of the whole sentence so far:
+`speech.ts` sends its mouth again from the sentence's start, a little longer each time, and the face plays the last one.
 
 - **Light**: `speech-worker.py`, Piper in the venv `scripts/install-voice.sh` makes; its chunks carry espeak
   phonemes. It ignores the mood.
@@ -387,13 +389,25 @@ with the rate, a `chunk` per sentence, `done`), so another engine is one more wo
   (`BMO_EXPRESSIVE`): `venv/`, `hf/` (the weights), `ref.wav` (bmo.onnx's voice, M3's prompt), `fish/` and `rvc/`,
   symlinks into the voice lab for now. fish-speech 1.5's weights are CC-BY-NC-SA-4.0 (non-commercial): the
   installer will download them from Hugging Face and show the license, nothing of them is in the repo.
+- **VoxCPM2** (Settings › Expressive voice): `speech-voxcpm2.py`, on CUDA alone, a voice cloned from clips of the
+  user's own. For each sentence the model goes on from a real clip of its mood, with a small LoRA adapter if the voice
+  has one. The clips are played slower before they are cloned and the result faster by as much, which brings a high
+  voice out more alive. It streams: a chunk of about 0.1 s leaves as soon as the model gives it, so the first sound
+  comes early. An alignment needs the whole sentence, so the mouth's timings are estimated (`spread` in
+  `speech_marks.py`): the light voice's phonemes run at a usual rate while there is voice, and a pause puts them back
+  on the nearest comma or full stop, better at each chunk. No take is checked nor made again; a sentence that fails
+  (out of memory, a CUDA error) is said by the light voice, and the worker goes on. All it needs is in `voxcpm2/` in
+  the expressive voice's folder, which the installer does not make and never removes: `venv/`, `hf/` and `voice/`, the
+  clips and `voice.json`, which holds every setting of the voice (CONTRIBUTING.md, "Make a VoxCPM2 voice"). What both
+  workers need (the protocol, the queue and its cancel, the light voice's child) is in `speech_shared.py`.
 - **Which one** (Settings › Voice engine): Light; Expressive when its files, a CUDA GPU and AC power are there;
   Auto (the default) the same with enough free VRAM for the voice and a margin (4.5 GB for M3 and the hybrids, 3 GB
-  for fish-speech alone). It is picked when a worker starts; anything
+  for fish-speech alone). VoxCPM2 takes about 6 GB: it wants 7.5 GB free (its load takes 7 for a moment) with Expressive too, and Auto short of them takes
+  the light voice, not the fast one. It is picked when a worker starts; anything
   missing, or an expressive worker that cannot start, gives the light voice silently.
 - **Load on use**: a worker starts when BMO shows with his voice on (the chat's `warm`), when Space is held, or
   at his first words, and stops after Sleep after without a word (the expressive one frees about 4.4 GB of VRAM
-  with M3 or a hybrid, 3 GB with fish-speech).
+  with M3 or a hybrid, 3 GB with fish-speech, 6 GB with VoxCPM2).
   It is swapped while he is quiet when the setting changes or the PC goes on battery.
 
 - **When he speaks** (Settings › Voice): Off, Dictation (the reply to a dictated message, the default) or

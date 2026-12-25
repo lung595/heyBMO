@@ -1,5 +1,5 @@
-// BMO's voices, timed on 20 fixed English sentences: per expressive voice (hybrid-fish, m3, fast) and Piper, the
-// load, the first sound after a sentence is asked, each sentence's time, the real-time factor (time to make it over
+// BMO's voices, timed on 20 fixed English sentences: per expressive voice (hybrid-fish, m3, fast, voxcpm2) and Piper,
+// the load, the first sound after a sentence is asked, each sentence's time, the real-time factor (time to make it over
 // its length), the GPU memory it holds (the DRM fdinfo of the worker and its children: shared memory on an iGPU),
 // the sentences the light voice had to say instead, and the words whisper does not hear back.
 // `node scripts/perf/voice.ts [label] [voices,...]` writes docs/perf/data/voice-<label>.json and keeps the sound in
@@ -9,7 +9,7 @@ import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
-import { EXPRESSIVE, EXPRESSIVE_WORKER, expressiveEnv, PIPER } from '../../daemon/src/speech.ts';
+import { expressiveCommand, expressiveEnv, PIPER } from '../../daemon/src/speech.ts';
 import { sleep, stats, writeData } from './common.ts';
 
 const ROOT = join(import.meta.dirname, '../..');
@@ -126,12 +126,13 @@ export async function runVoice(voice: string, outDir: string, extraEnv: Record<s
   mkdirSync(outDir, { recursive: true });
   const piper = voice === 'piper';
   const t0 = performance.now();
+  const [python, worker] = expressiveCommand(voice as 'm3');
   const p = piper
     ? spawn(PIPER, [join(ROOT, 'daemon/src/speech-worker.py')], {
         env: { ...process.env, BMO_VOICE_MODEL: join(ROOT, 'assets/voice/bmo.onnx'), ...extraEnv },
         stdio: ['pipe', 'pipe', 'pipe'],
       })
-    : spawn(join(EXPRESSIVE, 'venv/bin/python'), [EXPRESSIVE_WORKER], {
+    : spawn(python, [worker], {
         env: { ...expressiveEnv(voice as 'm3'), BMO_VOICE_LOAD_WAIT_S: '600', ...extraEnv },
         stdio: ['pipe', 'pipe', 'pipe'],
       });
