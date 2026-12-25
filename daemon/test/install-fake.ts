@@ -166,7 +166,8 @@ export async function fake(o: { found?: string[]; hw?: Hardware; data?: string }
 }
 
 export const settle = async (f: Fake) => {
-  for (let i = 0; i < 200 && f.inst.awake() && !f.states.at(-1)?.sched.length; i++)
+  // 10 s at most: a GitHub runner took over one for the voice's many files
+  for (let i = 0; i < 2000 && f.inst.awake() && !f.states.at(-1)?.sched.length; i++)
     await new Promise((r) => setTimeout(r, 5));
   return f.inst.state();
 };
