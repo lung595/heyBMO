@@ -1,6 +1,6 @@
 // VoxCPM2's worker (speech-voxcpm2.py), the real one, on the PC's python with a fake model, a fake Piper and stand-ins
-// for the libraries its venv brings: what the model is asked, the chunks and their phonemes, a cancel mid-sentence, and
-// the light voice when a sentence fails or voice.json is wrong. It needs numpy: skipped without.
+// for the libraries its venv brings: what the model is asked, the chunks and their phonemes, a cancel mid-sentence, a slow
+// load, and when a sentence fails or voice.json is wrong, the light voice for English and silence for French. It needs numpy: skipped without.
 import assert from 'node:assert/strict';
 import { type ChildProcessByStdio, execFileSync, spawn, spawnSync } from 'node:child_process';
 import { chmod, mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
@@ -62,7 +62,9 @@ class Model:
 class VoxCPM:
     tts_model = Model()
     @classmethod
-    def from_pretrained(cls, name, **k): return cls()
+    def from_pretrained(cls, name, **k):
+        time.sleep(float(os.environ.get("LOAD_S", "0")))
+        return cls()
 `,
 );
 // Piper: its phonemes are the text's letters, its sound 0.1 s
@@ -73,7 +75,7 @@ const out = (o) => process.stdout.write(JSON.stringify(o) + '\\n');
 out({ type: 'ready', sr: 24000 });
 require('readline').createInterface({ input: process.stdin }).on('line', (l) => {
   const m = JSON.parse(l);
-  if (m.type === 'phonemes') return out({ type: 'phonemes', id: m.id, phonemes: m.text });
+  if (m.type === 'phonemes') return out({ type: 'phonemes', id: m.id, phonemes: m.lang === 'fr' ? 'ʁ' : m.text });
   out({ type: 'chunk', id: m.id, pcm: Buffer.alloc(4800).toString('base64'), phonemes: [['l', 0, 0.1]] });
   out({ type: 'done', id: m.id });
 });
@@ -98,11 +100,12 @@ type Chunk = {
   more?: boolean;
   mood?: string;
   engine: string;
+  failed?: boolean;
 };
 
 // a worker in a folder of its own with this voice.json
 let count = 0;
-async function start(voice: unknown) {
+async function start(voice: unknown, env: Record<string, string> = {}) {
   const home = `home${++count}`;
   await put(`${home}/voxcpm2/voice/voice.json`, typeof voice === 'string' ? voice : JSON.stringify(voice));
   for (const f of ['ref', 'calm', 'loud']) await put(`${home}/voxcpm2/voice/${f}.wav`, '');
@@ -116,6 +119,7 @@ async function start(voice: unknown) {
       BMO_EXPRESSIVE: join(dir, home),
       BMO_PIPER: join(dir, 'piper'),
       MODEL_LOG: model,
+      ...env,
     },
     stdio: ['pipe', 'pipe', 'pipe'],
   });
@@ -143,6 +147,7 @@ async function start(voice: unknown) {
     until,
     err: () => err,
     of: (id: string) => got.filter((m) => m.id === id && m.type === 'chunk'),
+    end: (id: string) => got.find((m) => m.id === id && m.type === 'done'),
     done: (id: string) => until(() => got.some((m) => m.id === id && m.type === 'done')),
     send: (m: object) => p.stdin.write(`${JSON.stringify(m)}\n`),
     // what the model was asked and did, after its warm-up
@@ -165,8 +170,8 @@ test('a sentence comes in chunks, its phonemes from its start, and voice.json sa
 }, async () => {
   const w = await start(VOICE);
   try {
-    w.send({ type: 'say', id: 'u1', text: 'Hey BMO ! Ready to go on an adventure ?', mood: 'excited' });
-    w.send({ type: 'say', id: 'u2', text: 'Salut Beemo ! On y va ?', mood: 'dreamy', lang: 'fr' });
+    w.send({ type: 'say', id: 'u1', text: 'Hey Beemo ! Ready to go on an adventure ?', mood: 'excited' });
+    w.send({ type: 'say', id: 'u2', text: 'Salut Bimo ! On y va ?', mood: 'dreamy', lang: 'fr' });
     await w.done('u2');
     const chunks = w.of('u1');
     assert.equal(chunks.length, 21, 'one per piece of the model, and the end of the resampler');
@@ -181,6 +186,13 @@ test('a sentence comes in chunks, its phonemes from its start, and voice.json sa
     assert.ok(chunks[0].phonemes.length < chunks[20].phonemes.length);
     const [, at, len] = chunks[20].phonemes.at(-1) ?? ['', 0, 0];
     assert.ok(Math.abs(at + len - 1.6) < 0.02, 'the last phonemes end with the sound');
+    assert.ok(
+      w
+        .of('u2')
+        .at(-1)
+        ?.phonemes.every(([c]) => c === 'ʁ'),
+      'a French mouth for a French sentence',
+    );
     assert.deepEqual(await w.asked(), [
       { text: 'Hey Beemo. Ready to go on an adventure?', prompt: 'Loud words! ', steps: 9, cfg: 1.5 },
       { text: 'Salut Bimo. On y va?', prompt: 'Calm words. ', steps: 9, cfg: 2 },
@@ -227,6 +239,79 @@ test('out of memory in a sentence: the light voice says that one, the worker goe
   }
 });
 
+test('out of memory in a French sentence: he stops there, no other voice takes it, and the speaker is told', {
+  skip,
+}, async () => {
+  const w = await start(VOICE);
+  try {
+    w.send({ type: 'say', id: 'u1', text: 'Il manque de la memory au milieu de cette phrase.', lang: 'fr' });
+    w.send({ type: 'say', id: 'u2', text: 'Et celle-ci va très bien de nouveau.', lang: 'fr' });
+    w.send({ type: 'say', id: 'u3', text: 'Another one out of memory, in English this time.', lang: 'en' });
+    await w.done('u3');
+    assert.ok(w.of('u1').length > 0 && w.of('u1').every((c) => c.engine === 'expressive'));
+    assert.deepEqual([w.end('u1')?.failed, w.end('u2')?.failed, w.end('u3')?.failed], [true, undefined, undefined]);
+    assert.equal(w.of('u2').length, 21);
+    assert.equal(w.of('u3').at(-1)?.engine, 'light');
+  } finally {
+    w.kill();
+  }
+});
+
+test('a cancel mid-sentence in French: nothing more of it, and it has not failed', { skip }, async () => {
+  const w = await start(VOICE);
+  try {
+    w.send({ type: 'say', id: 'u1', text: "Une longue phrase que quelqu'un coupe.", lang: 'fr' });
+    await w.until(() => w.of('u1').length >= 3);
+    const before = w.of('u1').length;
+    w.send({ type: 'cancel' });
+    w.send({ type: 'say', id: 'u2', text: 'Oui !', lang: 'fr' });
+    await w.done('u2');
+    assert.ok(w.of('u1').length <= before + 1);
+    assert.equal(w.end('u1')?.failed, undefined);
+    assert.equal(w.of('u2').length, 21, 'one word is a sentence too');
+  } finally {
+    w.kill();
+  }
+});
+
+// the very first load compiles for over a minute, longer than a reply waits (LOAD_WAIT_S)
+test('a load longer than a reply waits: English in the light voice, French unsaid, and the load goes on', {
+  skip,
+}, async () => {
+  const w = await start(VOICE, { LOAD_S: '1.5', BMO_VOICE_LOAD_WAIT_S: '0.4' });
+  try {
+    const t0 = Date.now();
+    w.send({ type: 'say', id: 'u1', text: 'Personne ne peut encore dire ceci.', lang: 'fr' });
+    w.send({ type: 'say', id: 'u1', text: 'Ni cela, dans la même réponse.', lang: 'fr' });
+    w.send({ type: 'say', id: 'u2', text: 'The light voice says this one.', lang: 'en' });
+    await w.done('u2');
+    assert.ok(Date.now() - t0 < 1100, 'the sentences of a reply wait together');
+    assert.equal(w.of('u1').length, 0);
+    assert.equal(w.end('u1')?.failed, undefined, 'a voice still loading is not replaced');
+    assert.deepEqual(
+      w.of('u2').map((c) => c.engine),
+      ['light'],
+    );
+    await w.until(() => /expressive voice ready/.test(w.err()));
+    w.send({ type: 'say', id: 'u3', text: 'Maintenant, il parle.', lang: 'fr' });
+    await w.done('u3');
+    assert.equal(w.of('u3').length, 21);
+  } finally {
+    w.kill();
+  }
+});
+
+test('a French text read aloud waits for the load, as no other voice can say it', { skip }, async () => {
+  const w = await start(VOICE, { LOAD_S: '0.5' });
+  try {
+    w.send({ type: 'say', id: 'u1', text: 'Lis-moi ceci, BMO.', lang: 'fr', now: true });
+    await w.done('u1');
+    assert.equal(w.of('u1').length, 21);
+  } finally {
+    w.kill();
+  }
+});
+
 test('a wrong voice.json: the log says what is wrong, the light voice speaks', { skip }, async () => {
   const { neutral } = VOICE.moods;
   for (const [voice, says] of [
@@ -241,7 +326,10 @@ test('a wrong voice.json: the log says what is wrong, the light voice speaks', {
     const w = await start(voice);
     try {
       w.send({ type: 'say', id: 'u1', text: 'Somebody must say this.' });
-      await w.done('u1');
+      w.send({ type: 'say', id: 'u2', text: 'Personne ne dit ceci.', lang: 'fr' });
+      await w.done('u2');
+      assert.equal(w.of('u2').length, 0);
+      assert.equal(w.end('u2')?.failed, true);
       assert.match(w.err(), says);
       assert.deepEqual(
         w.of('u1').map((c) => c.engine),

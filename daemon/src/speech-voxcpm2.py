@@ -7,11 +7,12 @@ stdin, JSON lines:  {"type": "say", "id": "u3", "text": "...", "mood": "excited"
 stdout, JSON lines: {"type": "ready", "sr": 48000}
                     {"type": "chunk", "id": "u3", "pcm": "<base64 s16le mono>", "phonemes": [["t", 0.1, 0.05], ...],
                      "more": true, "mood": "excited", "engine": "expressive"}
-                    {"type": "done", "id": "u3"}
+                    {"type": "done", "id": "u3"}  (with "failed": true when a French sentence could not be said)
 A sentence comes in chunks of about 0.1 s, each sent as the model gives it; more: it goes on from the chunk before. The
 phonemes are the whole sentence's so far, from its start, placed better at each chunk (speech_marks.py's spread).
 It is ready at once: while the voice loads (15 to 30 s, over a minute the first time) a reply waits, and what the voice cannot say (files missing or
-wrong, out of memory, an error) the light voice says, a child process (speech_shared.py).
+wrong, out of memory, an error) the light voice says, a child process (speech_shared.py), in English alone: a French
+sentence stays unsaid then.
 
 Files, in BMO_EXPRESSIVE/voxcpm2: venv/ (this python: voxcpm), hf/ (HF_HOME: the model) and voice/, the clips and
 voice.json, which holds every setting of the voice (CONTRIBUTING.md, "Make a VoxCPM2 voice"):
@@ -99,9 +100,8 @@ def read_voice(folder):
     return v
 
 
-# The text as the model says it best: his name as it sounds, no space before ? and !. speech.ts writes the numbers out
-def written(text, lang, exclaim):
-    text = re.sub(r"\b(?:BMO|Beemo)\b", "Bimo" if lang == "fr" else "Beemo", text)
+# The text as the model says it best: no space before ? and !. speech.ts writes his name and the numbers out
+def written(text, exclaim):
     text = re.sub(r"\s+([?!])", r"\1", text)
     return text if exclaim == "keep" else re.sub(r"!+", lambda _: exclaim, text)
 
@@ -153,7 +153,7 @@ class Voice:
             for layer in self.m._iter_lora_modules():
                 layer.scaling.fill_(layer._base_scaling * v["strength"])
             self.strength = v["strength"]
-        text = written(text, lang, v["exclaim"])
+        text = written(text, v["exclaim"])
         if v.get("clips", True):
             clip = self.moods.get(mood) or self.moods["neutral"]
         else:
@@ -212,12 +212,14 @@ def voiced(y):
     return (db > max(-50, db.max(initial=-120) - 35)).tolist()
 
 
-# One sentence, each chunk sent as it comes, none after a cancel. False: it failed, and the light voice says it.
+# One sentence, each chunk sent as it comes, none after a cancel. False: it failed, and the light voice says an English
+# one.
 # shortcut: whole, even when the voice had begun it (those words are then heard twice), upgrade if it happens in use
 def stream(job, text):
-    said, sound = voice.say(text, job.get("lang") or "en", job.get("mood")), np.zeros(0, np.float32)
+    lang = job.get("lang") or "en"
+    said, sound = voice.say(text, lang, job.get("mood")), np.zeros(0, np.float32)
     try:
-        chars = light.phonemes(re.sub(r"\.{2,}|…", ".", text))  # espeak drops an ellipsis, and it is a pause
+        chars = light.phonemes(re.sub(r"\.{2,}|…", ".", text), lang)  # espeak drops an ellipsis, and it is a pause
         over = False
         while not over:
             y, over = gpu.submit(next, said).result()
@@ -243,15 +245,19 @@ def main():
     emit({"type": "ready", "sr": SR})
     while (job := jobs.get()) is not None:
         wait_loaded(job, loaded)
+        failed = False
         for text in pieces(job["text"]):
             if dropped(job):
                 break
             if voice and stream(job, text) or dropped(job):
                 continue
+            if job.get("lang") == "fr":  # no other voice speaks it; a voice still loading has not failed
+                failed = failed or loaded.is_set()
+                continue
             for pcm, ph in light.say(text):
                 emit({"type": "chunk", "id": job["id"], "pcm": base64.b64encode(s16(pcm)).decode(),
                       "phonemes": ph, **mood_of(job), "engine": "light"})
-        emit({"type": "done", "id": job["id"]})
+        emit({"type": "done", "id": job["id"], **({"failed": True} if failed else {})})
 
 
 if __name__ == "__main__":

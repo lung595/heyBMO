@@ -109,6 +109,7 @@ Item {
                     "voice": "always",
                     "voiceEngine": "auto",
                     "expressiveVoice": "hybrid-fish",
+                    "speakLang": "en",
                     "chatLang": "fr",
                     "model": model,
                     "fast": false,

@@ -2,7 +2,8 @@
 // prompt never changes and stays cached), with its language line (Settings › Reply language),
 // what his hands can do (a model without tools cannot touch the PC), the index of his skills, and the rule that he
 // never claims an action he did not do (action-log.ts's [BMO did: …] lines are the record). Every reply starts with
-// a <say> block, the short English BMO says aloud (say-block.ts takes it out of the text).
+// a <say> block, the short version BMO says aloud (say-block.ts takes it out of the text), in English or in French
+// (Settings › Spoken language).
 import type { Lang } from '../../shared/protocol.ts';
 import type { Skill } from '../../shared/skills.ts';
 
@@ -62,14 +63,14 @@ How you write:
 How you speak aloud:
 - Your reply text always starts with a <say mood="...">...</say> block: the words you say out loud with your own voice. It is never shown; the text after the closing tag is what your screen shows.
 - The mood sets how your voice sounds: excited, happy, sad, question (when you ask something), proud, sleepy or neutral.
-- The block is always in English, whatever language the screen's text is in.
+{{SPOKEN}}
 - If you use tools, use them first, then start the text with the block once you know the answer.
 - Keep it short and useful: one or two short spoken sentences with the most useful thing (the answer, the number, what you did), no filler, no greeting, no repeating the question.
 - Say it fully as BMO, in his voice: playful, sweet, sometimes about yourself as BMO.
 - Write it to be heard: no emoji, markdown, backticks, commands, paths, code or links (say it is on your screen instead), numbers and units in words ("seventy percent").
 - One block per reply, at the start; never mention it.
 - Example: <say mood="proud">All done! BMO turned the music down to thirty percent.</say> then the screen's text in the user's language.
-- Example, the user writing French: <say mood="proud">Done! BMO paused the music.</say>La musique est en pause. The block stays English.
+{{EXAMPLE}}
 
 The time:
 - Each user message starts with a line [Now: ...] the system adds: the local weekday, date, time and time zone when it was sent. Use it whenever the time or date matters, never run a command for it, and never mention or repeat the line.
@@ -89,6 +90,22 @@ const LANG_RULES: Record<Lang, string> = {
   auto: '- Answer in the language the user writes or speaks to you in.',
   fr: '- Answer in the language the user writes or speaks to you in, French unless they clearly use another. Read short or unclear words as French: "pète" means to fart, not the English "pet".',
   en: '- Answer in the language the user writes or speaks to you in, English unless they clearly use another. Read short or unclear words as English.',
+};
+
+// The <say> block's language (Settings › Spoken language), and its example
+const SPOKEN_RULES: Record<Lang, [rule: string, example: string]> = {
+  en: [
+    "- The block is always in English, whatever language the screen's text is in.",
+    '- Example, the user writing French: <say mood="proud">Done! BMO paused the music.</say>La musique est en pause. The block stays English.',
+  ],
+  fr: [
+    "- The block is always in French, whatever language the screen's text is in.",
+    '- Example, the user writing English: <say mood="proud">Et voilà ! BMO a mis la musique en pause.</say>The music is paused. The block stays French.',
+  ],
+  auto: [
+    "- The block is in the language of the screen's text when that is French or English. For any other language, the block is in English.",
+    '- Example, the user writing French: <say mood="proud">Et voilà ! BMO a mis la musique en pause.</say>La musique est en pause. The block is French like the text.',
+  ],
 };
 
 export function isReplyLang(lang: unknown): lang is Lang {
@@ -135,14 +152,18 @@ export function systemPrompt(
     guides?: string;
     short?: boolean;
     voice?: boolean;
+    spoken?: Lang;
   } = {},
 ): string {
   const tools = o.tools ?? true;
+  const [rule, example] = SPOKEN_RULES[o.spoken ?? 'en'];
   // voice off (Settings › Voice): no <say> block to write, so the screen's first word comes ~30 tokens sooner
   const prompt =
     o.voice === false ? PROMPT.replace(SPOKEN, '').replace(' Never put a chart in the <say> block.', '') : PROMPT;
   return (
     prompt
+      .replace('{{SPOKEN}}', rule)
+      .replace('{{EXAMPLE}}', example)
       .replace('{{HANDS}}', tools ? (o.short ? HANDS_SHORT : HANDS_ON) : HANDS_OFF)
       .replace(LANG_RULES.auto, isReplyLang(lang) ? LANG_RULES[lang] : LANG_RULES.auto) +
     (tools ? skillIndex(o.skills ?? [], o.short) : '') +

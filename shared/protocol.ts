@@ -12,7 +12,8 @@ import type { Access, Category, Trust, TrustLevel } from './trust.ts';
 // Settings › Motion, as the chat and bmo_act name it
 export const LOOKS = ['smooth', 'spiderverse'] as const;
 export type Look = (typeof LOOKS)[number];
-// Settings › Reply language and Dictation language
+// Settings › Reply language, Dictation language and Spoken language (auto there: the reply's, when it is French or
+// English, else English)
 export const LANGS = ['fr', 'en', 'auto'] as const;
 export type Lang = (typeof LANGS)[number];
 // Settings › Voice › Dictation engine: whisper.cpp (default) or Cohere Transcribe 2.0 Nano
@@ -473,7 +474,7 @@ export type ClientMessage =
   // copy the timeline to the clipboard as text (/export); the daemon answers this client with `exported`
   | { type: 'export' }
   // another brain, speed or reply language: the next message resumes the conversation with it (during a reply,
-  // at its end). voice, voiceEngine and expressiveVoice apply at once, even during a reply
+  // at its end). voice, voiceEngine, expressiveVoice and speakLang apply at once, even during a reply
   | {
       type: 'set';
       provider?: ProviderId;
@@ -483,6 +484,7 @@ export type ClientMessage =
       voice?: VoiceMode;
       voiceEngine?: VoiceEngine;
       expressiveVoice?: ExpressiveVoice;
+      speakLang?: Lang;
       // Settings › General › Sleep after, in minutes (5, 15, 30; 0: never)
       sleepMin?: number;
     }
@@ -502,6 +504,7 @@ export type ClientMessage =
       voice?: VoiceMode;
       voiceEngine?: VoiceEngine;
       expressiveVoice?: ExpressiveVoice;
+      speakLang?: Lang;
       sleepMin?: number;
     }
   // Settings › Provider: a key goes to the keyring (never back out), a local server's URL, a check of both
@@ -638,7 +641,7 @@ export type ServerEvent =
   // the brain and its settings; models: the chat's menu (the pinned models and the current one, grouped by
   // provider in PROVIDERS order); pins: the pinned ones; tools: the current model can use the PC tools;
   // voiceReady: Piper is installed (scripts/install-voice.sh); voiceEngine, expressiveVoice: Settings › Voice engine,
-  // Expressive voice
+  // Expressive voice; speakLang: Spoken language
   | {
       type: 'config';
       provider: ProviderId;
@@ -655,6 +658,7 @@ export type ServerEvent =
       voice: VoiceMode;
       voiceEngine: VoiceEngine;
       expressiveVoice: ExpressiveVoice;
+      speakLang: Lang;
       voiceReady: boolean;
     }
   // to the client that asked: a provider's models (error: why the list could not be fetched, the cache is shown),

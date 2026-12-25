@@ -4,7 +4,8 @@
 // face goes back to rest. The workers speak the same protocol: Piper (speech-worker.py, light) and the expressive
 // voice (speech-expressive.py, Chatterbox; speech-voxcpm2.py, VoxCPM2), picked by Settings › Voice engine and the PC
 // each time one starts. A worker loads on use and is unloaded after 10 minutes without a word, which frees the
-// expressive one's VRAM.
+// expressive one's VRAM. Each sentence carries its language: VoxCPM2 alone speaks French, so a French one stays unsaid
+// (its text is on the screen) whenever another worker runs.
 import { type ChildProcessByStdio, spawn } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -16,7 +17,7 @@ import { duck } from './duck.ts';
 import { LOW_BATTERY } from './install/plan.ts';
 import { cudaEnv, gpuNow, neoEnv } from './install/prefill.ts';
 import { measure } from './latency.ts';
-import { Sentences, type SpokenMood, speakable } from './say-block.ts';
+import { clearLang, Sentences, type SpokenLang, type SpokenMood, speakable } from './say-block.ts';
 import { type Song, singEvent, sungShapes } from './sing.ts';
 import { envelope, type Phoneme, visemes } from './visemes.ts';
 
@@ -88,6 +89,7 @@ const pwPlay = (opts: string[], what: string): Player => {
   p.on('error', (e) => console.error(`bmo voice: pw-play ${e.message}`));
   return p;
 };
+type Say = { type: 'say'; id: string; text: string; lang: SpokenLang; mood?: SpokenMood; now?: true };
 type Utterance = {
   id: string;
   // a reply, or a line of a gag or a fall (which never cuts a reply)
@@ -268,6 +270,8 @@ export class Speaker {
   // the engine the worker runs; Settings › Voice engine; the expressive voice died on its own (light until the
   // setting changes); the idle clock
   private engine: Engine = 'light';
+  // the worker running speaks French (VoxCPM2)
+  private french = false;
   private setting: VoiceEngine = 'auto';
   private voice: ExpressiveVoice = 'hybrid-fish';
   private broken = false;
@@ -280,7 +284,7 @@ export class Speaker {
   private sr = 22050;
   private ready = false;
   // texts written before the worker was ready
-  private early: string[] = [];
+  private early: Say[] = [];
   private now: Utterance | null = null;
   private count = 0;
   private failed = false;
@@ -353,6 +357,9 @@ export class Speaker {
     if (!voiceReady()) return;
     if (this.worker && this.engine === 'expressive' && !this.now && this.machine(this.voice).saving) this.kill();
     if (this.worker && this.stale && !this.now) this.kill();
+    // VoxCPM2 made way (a game took the memory, the power saver): it comes back once it can
+    const back = this.voice === 'voxcpm2' && this.engine === 'light' && !this.broken;
+    if (this.worker && back && !this.now && this.pick()[0] === 'expressive') this.kill();
     if (!this.worker) {
       const [engine, voice] = this.broken ? ['light' as const, this.voice] : this.pick();
       this.start(engine, voice);
@@ -382,13 +389,22 @@ export class Speaker {
   }
 
   // mood: the block's (the expressive voice follows it, Piper does not)
-  add(id: string, sentence: string, mood?: SpokenMood): void {
+  add(id: string, sentence: string, mood?: SpokenMood, lang: SpokenLang = 'en'): void {
     const u = this.now;
-    const text = speakable(sentence);
-    if (!u || u.id !== id || !text || !this.worker) return;
+    const text = speakable(sentence, lang);
+    if (!u || u.id !== id || !text || !this.worker || (lang === 'fr' && !this.french)) return;
     u.waiting++;
     // a reply waits for the expressive voice still loading; a line (a fall, a gag) goes at once
-    this.send({ type: 'say', id, text, ...(mood ? { mood } : {}), ...(u.kind === 'line' ? { now: true } : {}) });
+    const say: Say = {
+      type: 'say',
+      id,
+      text,
+      lang,
+      ...(mood ? { mood } : {}),
+      ...(u.kind === 'line' ? { now: true } : {}),
+    };
+    if (this.ready) this.send(say);
+    else this.early.push(say);
   }
 
   // no more sentences: the player ends once it played what it has
@@ -411,7 +427,7 @@ export class Speaker {
     const id = this.begin('line');
     const sentences = new Sentences(8);
     for (const s of [...sentences.push((this.engine === 'light' && PIPER_SAYS[text]) || text), ...sentences.flush()])
-      this.add(id, s);
+      this.add(id, s, undefined, clearLang(s) ?? 'en');
     this.end(id);
   }
 
@@ -428,8 +444,9 @@ export class Speaker {
     this.broadcast({ type: 'mouth', at, shapes: sungShapes(song), len: song.len });
   }
 
-  // the song waiting for the reply's end, now that it ended
+  // the reply ended: a worker to replace is (the next one loads meanwhile), and the song that waited starts
   private next(): void {
+    if (this.stale) this.warm();
     const q = this.queued;
     this.queued = null;
     q?.();
@@ -466,16 +483,27 @@ export class Speaker {
           });
     this.worker = w;
     this.engine = engine;
+    this.french = engine === 'expressive' && voice === 'voxcpm2';
     this.stale = false;
     this.ready = false;
     w.stdin.on('error', () => {});
     const gone = () => {
-      if (this.worker !== w) return; // unloaded on purpose
+      if (this.worker !== w) {
+        // unloaded on purpose; its VRAM is free only now, which VoxCPM2 may wait for
+        if (engine === 'expressive' && this.worker && !this.now) this.warm();
+        return;
+      }
       this.worker = null;
       if (engine === 'expressive' && !this.ready) {
         // the expressive voice could not start: the light one says what waited, silently
         this.broken = true;
         this.start('light');
+        const u = this.now;
+        const waited = this.early.length;
+        this.early = this.early.filter((m) => m.lang !== 'fr');
+        if (!u) return;
+        u.waiting -= waited - this.early.length;
+        this.finishIfDone(u);
         return;
       }
       this.ready = false;
@@ -488,7 +516,9 @@ export class Speaker {
       gone();
     });
     w.on('exit', gone);
-    createInterface({ input: w.stdout }).on('line', (line) => this.read(line));
+    createInterface({ input: w.stdout }).on('line', (line) => {
+      if (this.worker === w) this.read(line);
+    });
   }
 
   private kill(): void {
@@ -519,11 +549,8 @@ export class Speaker {
     this.idle.unref();
   }
 
-  private send(m: object): void {
-    const line = `${JSON.stringify(m)}\n`;
-    if (!this.worker) return;
-    if (this.ready) this.worker.stdin.write(line);
-    else if ((m as { type: string }).type === 'say') this.early.push(line);
+  private send(m: Say | { type: 'cancel' }): void {
+    if (this.ready) this.worker?.stdin.write(`${JSON.stringify(m)}\n`);
   }
 
   // a recorded line, played like a said one: stop() cuts it, a reply cuts it, its end clears speaking
@@ -603,9 +630,12 @@ export class Speaker {
         this.now.player = this.play();
       }
       this.sr = m.sr;
-      for (const l of this.early.splice(0)) this.worker?.stdin.write(l);
+      for (const m of this.early.splice(0)) this.send(m);
       return;
     }
+    // VoxCPM2 could not say a French sentence (out of memory, its GPU lost in a suspend, a load that failed): a new
+    // worker once he is quiet
+    if (m.type === 'done' && m.failed) this.stale = true;
     const u = this.now;
     if (!u || m.id !== u.id) return;
     if (m.type === 'chunk') this.chunk(u, Buffer.from(String(m.pcm), 'base64'), m.phonemes ?? [], m.mood, m.more);

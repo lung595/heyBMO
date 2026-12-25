@@ -188,6 +188,8 @@ Item {
         item.voice = Qt.binding(() => settings.voice);
         item.voiceEngine = Qt.binding(() => settings.voiceEngine);
         item.expressiveVoice = Qt.binding(() => settings.expressiveVoice);
+        // (an older Settings type kept by a running shell has none: English)
+        item.speakLang = Qt.binding(() => settings.speakLang ?? "en");
         item.sleepAfter = Qt.binding(() => settings.sleepAfter);
         item.lang = Qt.binding(() => settings.voiceLang);
         item.dictationEngine = Qt.binding(() => settings.dictationEngine);

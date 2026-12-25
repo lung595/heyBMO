@@ -178,7 +178,8 @@ the shell commands and files that read the same thing ask (`programs.ts`, `sensi
 ### Add a quick command
 
 A phrasing in `RULES` (`daemon/src/quick.ts`), French and English, matched whole: its words for the screen in both
-languages and an English `<say>` line, and the tool call it makes (`one(tool, args, texts)`). Read what you need
+languages and an English `<say>` line, a French one too where the screen's French does not suit the voice (a list, an
+error), and the tool call it makes (`one(tool, args, texts)`). Read what you need
 first (the apps, the devices) and hand over (`null`) when nothing or several things fit; ask one question when a
 value is missing. Never a phrasing that could mean something else (a bare "stop"). Add the order and a near miss
 that must go to the model in `daemon/test/quick.test.ts`. An order to a DMS plugin calls `dms_ipc` and finds its
@@ -204,8 +205,8 @@ caveman and ponytail (`BORROWED`, `shared/skills.ts`) never reach BMO.
 
 ### Make a VoxCPM2 voice
 
-Settings › Expressive voice › VoxCPM2 speaks with a voice cloned from clips you give it, on an NVIDIA card with 7.5 GB
-of memory free. **A voice cloned from a real person needs that person's consent**, and its clips, their texts and an
+Settings › Expressive voice › VoxCPM2 speaks English and French (Settings › Spoken language) with a voice cloned from
+clips you give it, on an NVIDIA card with 7.5 GB of memory free. **A voice cloned from a real person needs that person's consent**, and its clips, their texts and an
 adapter trained on them stay on your PC: never in this repo, an issue or a pull request. There is no installer: make
 the folder by hand (about 15 GB).
 
@@ -248,8 +249,8 @@ noise), each mood's acted the way BMO should sound in it, and `voice.json`:
   say each mood.
 
 The worker reads it at each start (after Sleep after, or when the setting changes). The very first one takes over a
-minute, while torch compiles the model, and the light voice speaks meanwhile; the next ones about 20 s. If it is wrong, the light voice
-speaks and `~/.local/state/heybmo/daemon.log` says what to correct. `node scripts/perf/voice.ts try voxcpm2` times it
+minute, while torch compiles the model, and the light voice speaks English meanwhile; the next ones about 20 s. If it is wrong,
+the light voice speaks English, French stays unsaid, and `~/.local/state/heybmo/daemon.log` says what to correct. `node scripts/perf/voice.ts try voxcpm2` times it
 on 20 sentences and keeps their sound.
 
 ### Add a setting

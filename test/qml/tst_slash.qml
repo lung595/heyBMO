@@ -388,7 +388,7 @@ Item {
         function test_16_warm_has_the_voice() {
             daemon.chatOpen = true;
             const w = Object(Quickshell).written.filter(m => m.type === "warm").pop();
-            compare([w.on, w.voice, w.chatLang, w.voiceEngine], [true, "dictation", "fr", "auto"]);
+            compare([w.on, w.voice, w.chatLang, w.voiceEngine, w.speakLang], [true, "dictation", "fr", "auto", "en"]);
             daemon.chatOpen = false;
         }
         // what the mic heard, sent with Enter: dictated (Voice › Dictation speaks the reply), the dictionary

@@ -334,12 +334,22 @@ that hold no message (`~/.claude/file-history/<id>/` lists the tools used, `~/.c
 ## His voice
 
 BMO speaks English with `assets/voice/bmo.onnx` (Piper), or with the expressive voice, whatever the screen's
-language. It is the only thing heard, with his recorded lines ("Hey!", the rizz line, "BMO is so warm!"): no sound effects. The model writes a
+language, unless Settings › Voice › Spoken language says otherwise (below). His voice is the only thing heard, with his recorded lines ("Hey!", the rizz line, "BMO is so warm!"): no sound effects. The model writes a
 short spoken version first in every reply, in a `<say mood="…">…</say>` block (`prompt.ts`; moods: excited, happy,
 sad, question, proud, sleepy, neutral). `say-block.ts` takes it out of the stream as it comes, so the screen, the
 history and a chat that reconnects never see it, even when a tag is cut between two chunks, and reads its mood.
 Its sentences go to `speech.ts` as each one is whole, before the screen's text arrives; a sentence under eight
 words waits to go with the next one (short sentences are where the expressive voice glitches most).
+
+**Spoken language** (`speakLang`: English by default, Français, or Auto, the reply's language, English when that is
+neither): the prompt asks for the block in it, and a quick command has a French line beside its English one
+(`quick.ts`: the screen's words, or its own where they do not suit the voice). What the model wrote decides in the end:
+each sentence goes to the worker with the language its small words show (`clearLang` in `say-block.ts`), a French
+and an English one never joined, so a reply may mix both; in English, a French sentence stays unsaid. `speakable`
+writes the numbers, times and units out (`french.ts`). Only VoxCPM2 speaks French. When it cannot (its files missing,
+under 7.5 GB of GPU memory free, saving power, a failed load, an error mid-sentence, a load longer than the 40 s a
+reply waits), the French sentence stays unsaid and its text is on the screen: no English voice ever reads it. His
+recorded lines and the gags' stay English.
 
 `speech.ts` keeps a speech worker running, which returns each sentence's sound and its phonemes with their times.
 It writes the sound to one `pw-play` per utterance and sends the face each sentence's mouth: `visemes.ts` turns
@@ -349,7 +359,7 @@ the sentence's mood and the time its sound will be heard: now, plus what `pw-pla
 asks PipeWire for the default sink's latency each time he starts to speak, so Bluetooth earphones are followed).
 The face (`lipsync.mjs`, drawn by `mouth.mjs`) plays them 75 ms ahead of the sound, turning from shape to shape;
 in Spider-Verse one shape per held drawing, 50 ms ahead. The bar's and the Island's faces get the same events from
-the plugin's `Presence`. A recorded line's phonemes are in `<clip>.json` beside it. The workers speak the same JSON-lines protocol (`say` with its text and mood, `cancel`; `ready`
+the plugin's `Presence`. A recorded line's phonemes are in `<clip>.json` beside it. The workers speak the same JSON-lines protocol (`say` with its text, language and mood, `cancel`; `ready`
 with the rate, a `chunk` per sentence, `done`), so another engine is one more worker. A voice that streams sends a
 sentence in several chunks, all but the first marked `more`, each with the phonemes of the whole sentence so far:
 `speech.ts` sends its mouth again from the sentence's start, a little longer each time, and the face plays the last one.
@@ -394,9 +404,10 @@ sentence in several chunks, all but the first marked `more`, each with the phone
   has one. The clips are played slower before they are cloned and the result faster by as much, which brings a high
   voice out more alive. It streams: a chunk of about 0.1 s leaves as soon as the model gives it, so the first sound
   comes early. An alignment needs the whole sentence, so the mouth's timings are estimated (`spread` in
-  `speech_marks.py`): the light voice's phonemes run at a usual rate while there is voice, and a pause puts them back
+  `speech_marks.py`): the light voice's phonemes (espeak's French ones for French) run at a usual rate while there is voice, and a pause puts them back
   on the nearest comma or full stop, better at each chunk. No take is checked nor made again; a sentence that fails
-  (out of memory, a CUDA error) is said by the light voice, and the worker goes on. All it needs is in `voxcpm2/` in
+  (out of memory, a CUDA error) is said by the light voice if it is English, and the worker goes on; if it is French the
+  worker says so (`failed`) and `speech.ts` starts a new one once he is quiet. All it needs is in `voxcpm2/` in
   the expressive voice's folder, which the installer does not make and never removes: `venv/`, `hf/` and `voice/`, the
   clips and `voice.json`, which holds every setting of the voice (CONTRIBUTING.md, "Make a VoxCPM2 voice"). What both
   workers need (the protocol, the queue and its cancel, the light voice's child) is in `speech_shared.py`.
@@ -408,13 +419,14 @@ sentence in several chunks, all but the first marked `more`, each with the phone
 - **Load on use**: a worker starts when BMO shows with his voice on (the chat's `warm`), when Space is held, or
   at his first words, and stops after Sleep after without a word (the expressive one frees about 4.4 GB of VRAM
   with M3 or a hybrid, 3 GB with fish-speech, 6 GB with VoxCPM2).
-  It is swapped while he is quiet when the setting changes or the PC goes on battery.
+  It is swapped while he is quiet when the setting changes or the PC goes on battery; when VoxCPM2 made way (memory,
+  power), each use looks whether it can come back.
 
 - **When he speaks** (Settings › Voice): Off, Dictation (the reply to a dictated message, the default) or
   Always. The lines of gags and falls (in English, in a bubble) speak unless Off; they never cut a reply. As he
   hits the ground in a fall he says a short Ouch ("Ouch!", "Ow!", "Oof!", "Owie!", at random, never the
   same twice running; kept takes in the hybrids), 0.1 s early for the voice to start. The
-  rizz line is the exception on screen: written in the reply's language, said in English. Two lines are
+  rizz line is the exception on screen: written in the reply's language, said in English (the model's own, in the spoken language). Two lines are
   recordings played as they are whatever the engine (`assets/voice`, `CLIPS` in `speech.ts`): the hey gag's
   "Hey!" and the rizz line; without its file the rizz line goes to the engine, respelled for Piper ("Feeling
   needy... huh?": as written, Piper often says "needy health?").
@@ -430,8 +442,8 @@ sentence in several chunks, all but the first marked `more`, each with the phone
 - **He goes quiet at once** when you hold Space, type, send a message, press Stop, clear the history, delete
   the exchange he is answering or turn the voice off:
   `pw-play` is killed and the rest of that reply is not said. Closing the Island does not stop him.
-- **No block**: if the model forgets it, he says the reply's first sentence when the reply is English and that
-  sentence is short, else nothing. A reply that is only a block shows the spoken text on the screen.
+- **No block**: if the model forgets it, he says the reply's first sentence when the reply is in a language he speaks aloud
+  and that sentence is short, else nothing. A reply that is only a block shows the spoken text on the screen.
 
 ## His pill
 

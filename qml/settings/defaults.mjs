@@ -30,6 +30,8 @@ export const DEFAULTS = {
     // "hybrid-fish" (the same in the Fish Audio BMO voice's timbre), "m3" (Chatterbox v3), "fish" (fish-speech),
     // "fast" (Chatterbox Nano with the Fish hybrid's interjections) or "voxcpm2" (VoxCPM2, from the user's own clips)
     expressiveVoice: "hybrid-fish",
+    // what he speaks aloud: "en", "fr" (VoxCPM2 alone speaks it) or "auto" (the reply's, English when it is neither)
+    speakLang: "en",
     // with no chat open and nothing to do, the daemon quits and his voice leaves the memory after this long (minutes;
     // 0: never)
     sleepAfter: 5,

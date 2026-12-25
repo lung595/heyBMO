@@ -60,6 +60,10 @@ test('rizz: the mark is taken out wherever it comes, even cut between chunks', (
   assert.match(rizzNote(false), /^\[System note[\s\S]*about updating the PC[\s\S]*a flirt[\s\S]*<rizz\/>/);
   assert.doesNotMatch(rizzNote(false), /own/);
   assert.match(rizzNote(true), /<rizz own\/>, then[\s\S]*cheeky line of your own/);
+  // his spoken line's language: Settings › Spoken language
+  assert.match(rizzNote(true), /starts with that line in English\./);
+  assert.match(rizzNote(true, 'fr'), /starts with that line in French\./);
+  assert.match(rizzNote(true, 'auto'), /starts with that line\./);
 });
 
 test("rizz: the model's own line, once whole", () => {

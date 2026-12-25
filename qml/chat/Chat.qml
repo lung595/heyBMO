@@ -47,6 +47,7 @@ FocusScope {
     property alias voice: daemon.voice
     property alias voiceEngine: daemon.voiceEngine
     property alias expressiveVoice: daemon.expressiveVoice
+    property alias speakLang: daemon.speakLang
     // Settings › General › Sleep after
     property alias sleepAfter: daemon.sleepAfter
     signal voiceToggled

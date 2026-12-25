@@ -129,3 +129,29 @@ test('the envelope: dB under the loudest every 10 ms, none for a sound that is a
 test('nothing to say: the mouth stays at rest', () => {
   assert.deepEqual(visemes([]), [[0, 'rest', 1]]);
 });
+
+// espeak's "ʒə ʁəvjˈɛ̃ dəmˈɛ̃" and the sounds English has not, the tilde of a nasal vowel a character of its own
+test('French: ɥ puckers, ɲ shows the tongue, ʁ is a quick consonant, a nasal vowel keeps its shape', () => {
+  const at = (...ipa: string[]) =>
+    visemes([
+      ['^', 0, 0.04],
+      ...ipa.map((c, i): Phoneme => [c, 0.04 + i * 0.1, c === '\u{303}' ? 0 : 0.1]),
+      ['.', 1, 0.1],
+    ])
+      .map((k) => k[1])
+      .slice(1, -1);
+  assert.deepEqual(at('ɥ', 'i'), ['pucker', 'wide']); // huit
+  assert.deepEqual(at('a', 'ɲ', 'o'), ['open', 'tongue', 'round']); // agneau
+  assert.deepEqual(at('b', 'ɔ', '\u{303}'), ['closed', 'round']); // bon
+  assert.deepEqual(at('v', 'ɑ', '\u{303}'), ['fv', 'open']); // vent
+  assert.deepEqual(at('v', 'ɛ', '\u{303}'), ['fv', 'mid']); // vin
+  assert.deepEqual(at('b', 'œ', '\u{303}'), ['closed', 'round']); // brun
+  // a quick ʁ takes the next vowel's shape, the jaw half shut
+  const [, r] = visemes([
+    ['^', 0, 0.04],
+    ['ʁ', 0.04, 0.06],
+    ['u', 0.1, 0.1],
+    ['.', 0.2, 0.1],
+  ]);
+  assert.deepEqual(r, [40, 'pucker', 0.6]);
+});

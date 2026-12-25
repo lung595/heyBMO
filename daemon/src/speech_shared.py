@@ -46,7 +46,7 @@ def reader():
             while not jobs.empty():
                 jobs.get_nowait()
         elif msg.get("type") == "say":
-            jobs.put({**msg, "gen": generation})
+            jobs.put({**msg, "gen": generation, "at": time.monotonic()})
     jobs.put(None)  # stdin closed: finish what waits, then quit
 
 
@@ -56,9 +56,11 @@ def dropped(job):
 
 # loaded: an Event set once the load ended, well or not
 def wait_loaded(job, loaded):
-    if job.get("now"):  # a line of a fall or a gag is said at once, by the light voice if need be
+    # a line of a fall or a gag is said at once, by the light voice if need be (which has no French)
+    if job.get("now") and job.get("lang") != "fr":
         return
-    end = time.monotonic() + LOAD_WAIT_S  # in steps: a cancel frees the queue for the next job at once
+    # from when it came: a reply's sentences wait together, not one after the other
+    end = job["at"] + LOAD_WAIT_S  # in steps: a cancel frees the queue for the next job at once
     while not dropped(job) and not loaded.wait(0.1) and time.monotonic() < end:
         pass
 
@@ -111,11 +113,11 @@ class Light:
         self.lock = threading.Lock()
 
     # the text's phonemes (espeak IPA, one character each), without a sound
-    def phonemes(self, text):
+    def phonemes(self, text, lang="en"):
         with self.lock:
             self.n += 1
             jid = f"p{self.n}"
-            self.p.stdin.write(json.dumps({"type": "phonemes", "id": jid, "text": text}) + "\n")
+            self.p.stdin.write(json.dumps({"type": "phonemes", "id": jid, "text": text, "lang": lang}) + "\n")
             self.p.stdin.flush()
             for line in self.p.stdout:
                 m = json.loads(line)

@@ -6,7 +6,7 @@ Marks are Piper's: [[ipa character, start, length], ...] in seconds, a stress ma
 A voice that streams has no whole sentence to align when its first chunk leaves: spread() places the phonemes instead.
 """
 
-VOWELS = "aɑæʌɐɒeɛəɜɚɝᵻiɪoɔuʊ"
+VOWELS = "aɑæʌɐɒeɛəɜɚɝᵻiɪoɔuʊyøœ"
 # what each letter usually sounds like, as espeak IPA characters
 SOUNDS = {
     "a": "aɑæʌɐɒeɛəɔoɪ", "e": "eɛiɪəɜɚᵻ", "i": "iɪaəᵻj", "o": "oɔɑʌuʊəwɐɒa", "u": "uʊʌəjwɐɜ", "y": "jiɪa",
@@ -142,4 +142,7 @@ if __name__ == "__main__":  # python3 speech_marks.py: the self-check
     assert got[4] == [" ", 0.35, 0.3] and [s for c, s, _ in got if c == "o"] == [0.65], "after the pause: " + str(got)
     assert got[-1] == ["k", 0.95, 0.2], "to its last sound: " + str(got)
     assert spread(C, [], False) == [] == spread(C, [False] * 9, True)
+    # French "un an" (œ̃ ɑ̃): a nasal vowel lasts as any other, its tilde (a character of its own) takes no time
+    got = spread(list("œ̃n ɑ̃"), [True] * 40, True)
+    assert [(c, d) for c, _, d in got if c.isalpha()] == [("œ", 0.15), ("n", 0.1), ("ɑ", 0.15)], got
     print("ok")

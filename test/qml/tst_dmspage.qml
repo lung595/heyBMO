@@ -158,7 +158,7 @@ Item {
                 verify(root.row(dms, key), key);
             shot("dms-bar");
             mouseClick(items[3]);
-            for (const key of ["voice", "voiceEngine", "expressiveVoice", "voiceLang", "conversation", "dictWords"])
+            for (const key of ["voice", "speakLang", "voiceEngine", "expressiveVoice", "voiceLang", "conversation", "dictWords"])
                 verify(root.row(dms, key), key);
             // the DMS link is not on DMS's own page
             mouseClick(items[7]);

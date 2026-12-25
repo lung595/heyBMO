@@ -3,7 +3,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import "../common"
 
-// Settings › Voice: how BMO speaks (when, with which engine and voice), how you speak to him (the dictation
+// Settings › Voice: how BMO speaks (when, in which language, with which engine and voice), how you speak to him (the dictation
 // language and engine), the conversation mode and the dictionary.
 Column {
     id: section
@@ -38,6 +38,27 @@ Column {
                 ]
                 value: section.store.voice
                 onPicked: v => section.store.setVoice(v)
+            }
+        }
+        SettingRow {
+            settingKey: "speakLang"
+            trailing: Choice {
+                options: [
+                    {
+                        "value": "auto",
+                        "label": "Auto"
+                    },
+                    {
+                        "value": "fr",
+                        "label": "Français"
+                    },
+                    {
+                        "value": "en",
+                        "label": "English"
+                    }
+                ]
+                value: section.store.speakLang
+                onPicked: v => section.store.save("speakLang", v)
             }
         }
         SettingRow {

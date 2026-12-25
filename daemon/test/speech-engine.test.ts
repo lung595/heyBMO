@@ -1,7 +1,7 @@
 // The engine behind his voice, in-process with fake workers: Settings › Voice engine and the PC pick the light
 // (Piper) or the expressive worker, a worker is unloaded after its idle time, a missing or broken expressive voice
 // gives the light one silently, the expressive worker's sentences come with their mood and their phonemes, and
-// VoxCPM2's come in chunks, with one mouth.
+// VoxCPM2's come in chunks, with one mouth, and it alone speaks French.
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
@@ -350,14 +350,20 @@ test('Auto, short of VRAM for its voice, starts the fast one (Nano) when it fits
   }
 });
 
-// VoxCPM2's folder, with a python that streams a sentence in three chunks of 0.1 s
+// VoxCPM2's folder, with a python that streams a sentence in three chunks of 0.1 s; a file "vox-fails": it cannot say a
+// French one; "vox-crash": it dies before it is ready, "vox-slow": it is ready 0.3 s after its start
 const STREAM = `#!/usr/bin/env node
 const out = (o) => process.stdout.write(JSON.stringify(o) + '\\n');
-require('fs').appendFileSync(process.env.LOG_DIR + '/worker.log', 'start voxcpm2 ' + process.pid + ' ' + process.argv[2] + '\\n');
-out({ type: 'ready', sr: 48000 });
+const fs = require('fs'), log = (s) => fs.appendFileSync(process.env.LOG_DIR + '/worker.log', s + '\\n');
+const here = (f) => fs.existsSync(process.env.LOG_DIR + '/' + f);
+log('start voxcpm2 ' + process.pid + ' ' + process.argv[2]);
+if (here('vox-crash')) setTimeout(() => process.exit(1), 100);
+else setTimeout(() => out({ type: 'ready', sr: 48000 }), here('vox-slow') ? 300 : 0);
 require('readline').createInterface({ input: process.stdin }).on('line', (l) => {
   const m = JSON.parse(l);
-  if (m.type !== 'say') return;
+  if (m.type !== 'say') return log('voxcpm2 ' + m.type);
+  log('voxcpm2 ' + m.lang + ': ' + m.text);
+  if (m.lang === 'fr' && here('vox-fails')) return out({ type: 'done', id: m.id, failed: true });
   const all = [['m', 0, 0.1], ['a', 0.1, 0.1], ['m', 0.2, 0.1]];
   for (let i = 1; i <= 3; i++)
     out({ type: 'chunk', id: m.id, pcm: Buffer.alloc(9600, 40).toString('base64'), more: i > 1, phonemes: all.slice(0, i), mood: m.mood });
@@ -427,6 +433,192 @@ test('VoxCPM2 streams: a sentence in chunks plays whole, with one mouth that sta
     assert.deepEqual([first[2].mood, second[2].mood], ['happy', undefined]);
   } finally {
     s.close();
+  }
+});
+
+// what the workers were given since the mark, without their starts
+const since = async (mark: number) => (await lines('worker.log')).slice(mark).filter((l) => !l.startsWith('start'));
+const quiet = (evs: ServerEvent[]) => () => evs.some((e) => e.type === 'speaking' && !e.on);
+const FR = 'BMO a mis la musique en pause.';
+
+test('French: VoxCPM2 says it, his name as it sounds there, and a text read aloud goes in its own language', async () => {
+  const evs: ServerEvent[] = [];
+  const s = new Speaker((e) => evs.push(e), { machine: () => desk() });
+  try {
+    s.setEngine('expressive', 'voxcpm2');
+    const mark = (await lines('worker.log')).length;
+    const id = s.begin('reply');
+    s.add(id, FR, 'proud', 'fr');
+    s.add(id, 'BMO paused the music.', 'proud', 'en');
+    s.end(id);
+    await until(quiet(evs));
+    assert.deepEqual(await since(mark), [
+      'voxcpm2 fr: Bimo a mis la musique en pause.',
+      'voxcpm2 en: Beemo paused the music.',
+    ]);
+    evs.length = 0;
+    s.line('Il est 14 h 05 et tout est calme ici.');
+    await until(quiet(evs));
+    assert.equal((await since(mark)).at(-1), 'voxcpm2 fr: Il est quatorze heures cinq et tout est calme ici.');
+  } finally {
+    s.close();
+  }
+});
+
+test('French with no VoxCPM2: not a sound nor a mouth, whatever is missing, and English goes on', async () => {
+  const cases: [string, Partial<Machine>, 'light' | 'expressive', ExpressiveVoice][] = [
+    ['its files', { installed: false }, 'expressive', 'voxcpm2'],
+    ['the memory', { freeMb: () => AUTO_FREE_MB.voxcpm2 - 1 }, 'expressive', 'voxcpm2'],
+    ['the power saver', { saving: true }, 'expressive', 'voxcpm2'],
+    ['the light voice was picked', {}, 'light', 'voxcpm2'],
+    ['another expressive voice', {}, 'expressive', 'hybrid-fish'],
+  ];
+  for (const [what, o, setting, voice] of cases) {
+    const evs: ServerEvent[] = [];
+    const s = new Speaker((e) => evs.push(e), { machine: () => desk(o) });
+    try {
+      s.setEngine(setting, voice);
+      const mark = (await lines('worker.log')).length;
+      const id = s.begin('reply');
+      s.add(id, FR, 'happy', 'fr');
+      s.end(id);
+      assert.ok(!evs.some((e) => e.type === 'mouth' || (e.type === 'speaking' && e.on)), what);
+      assert.equal(s.speakingReply, false, 'nothing is waited for');
+      s.line(FR);
+      evs.length = 0;
+      const next = s.begin('reply');
+      s.add(next, FR, 'happy', 'fr');
+      s.add(next, 'And this in English.', 'happy', 'en');
+      s.end(next);
+      await until(quiet(evs));
+      assert.deepEqual(
+        (await since(mark)).map((l) => l.replace(/^\w+ /, '')),
+        ['And this in English. [happy]'],
+        what,
+      );
+    } finally {
+      s.close();
+    }
+  }
+});
+
+test('VoxCPM2 dies while it loads: the English that waited is said, the French is not', async () => {
+  await writeFile(join(dir, 'vox-crash'), '');
+  const evs: ServerEvent[] = [];
+  const s = new Speaker((e) => evs.push(e), { machine: () => desk() });
+  try {
+    s.setEngine('expressive', 'voxcpm2');
+    const mark = (await lines('worker.log')).length;
+    const id = s.begin('reply');
+    s.add(id, FR, undefined, 'fr');
+    s.add(id, 'And this in English.');
+    s.end(id);
+    await until(quiet(evs));
+    assert.deepEqual(await since(mark), ['light And this in English.']);
+    // French alone: the reply ends, with nothing said
+    s.setEngine('auto', 'voxcpm2');
+    evs.length = 0;
+    const alone = s.begin('reply');
+    s.add(alone, FR, undefined, 'fr');
+    s.end(alone);
+    assert.equal(s.speakingReply, true, 'it waits for the load');
+    await until(quiet(evs));
+    assert.ok(!evs.some((e) => e.type === 'mouth'));
+    assert.equal(s.speakingReply, false);
+  } finally {
+    s.close();
+    await rm(join(dir, 'vox-crash'), { force: true });
+  }
+});
+
+test('VoxCPM2 fails a French sentence (its GPU lost in a suspend): silence, and a new worker for the next', async () => {
+  await writeFile(join(dir, 'vox-fails'), '');
+  const evs: ServerEvent[] = [];
+  const s = new Speaker((e) => evs.push(e), { machine: () => desk() });
+  try {
+    s.setEngine('expressive', 'voxcpm2');
+    const mark = (await lines('worker.log')).length;
+    const id = s.begin('reply');
+    s.add(id, FR, undefined, 'fr');
+    s.end(id);
+    await until(quiet(evs));
+    assert.ok(!evs.some((e) => e.type === 'mouth'));
+    const pid = await lastPid('voxcpm2');
+    await rm(join(dir, 'vox-fails'));
+    // it is replaced as soon as he is quiet, before he is asked anything
+    await until(() => !alive(pid));
+    await until(async () => (await lastPid('voxcpm2')) !== pid);
+    evs.length = 0;
+    const next = s.begin('reply');
+    s.add(next, FR, undefined, 'fr');
+    s.end(next);
+    await until(quiet(evs));
+    assert.equal((await since(mark)).filter((l) => l.startsWith('voxcpm2 fr:')).length, 2);
+    assert.ok(evs.some((e) => e.type === 'mouth'));
+  } finally {
+    s.close();
+    await rm(join(dir, 'vox-fails'), { force: true });
+  }
+});
+
+test('VoxCPM2 made way for a game: it comes back once the memory is free, also when it held it itself', async () => {
+  let free = AUTO_FREE_MB.voxcpm2 - 1;
+  const s = new Speaker(() => {}, { machine: () => desk({ freeMb: () => free }) });
+  try {
+    s.setEngine('expressive', 'voxcpm2');
+    s.warm();
+    assert.equal(s.loaded, 'light');
+    free = AUTO_FREE_MB.voxcpm2;
+    s.warm();
+    assert.equal(s.loaded, 'expressive');
+    await until(async () => (await lines('worker.log')).at(-1)?.startsWith('start voxcpm2') ?? false);
+    // another expressive voice, then it again: the one that goes still holds the memory for a moment
+    s.setEngine('expressive', 'm3');
+    await until(async () => (await lastStart('expressive'))[3] === 'm3');
+    const pid = await lastPid('expressive');
+    free = 1000;
+    s.setEngine('expressive', 'voxcpm2');
+    assert.equal(s.loaded, 'light');
+    free = 12000;
+    await until(() => !alive(pid));
+    await until(() => s.loaded === 'expressive');
+  } finally {
+    s.close();
+  }
+});
+
+test('a new message, or the voice changed, while he speaks French: he stops, or ends his sentence', async () => {
+  await writeFile(join(dir, 'vox-slow'), '');
+  const evs: ServerEvent[] = [];
+  const s = new Speaker((e) => evs.push(e), { machine: () => desk() });
+  try {
+    s.setEngine('expressive', 'voxcpm2');
+    const mark = (await lines('worker.log')).length;
+    // cut while the voice loads: never said
+    s.add(s.begin('reply'), 'Une phrase que personne ne veut plus.', undefined, 'fr');
+    s.stop();
+    const id = s.begin('reply');
+    s.add(id, FR, undefined, 'fr');
+    await until(() => evs.some((e) => e.type === 'mouth'));
+    // cut mid-sentence: the worker is told, and the old reply's words are dropped
+    s.stop();
+    s.add(id, 'Et ceci non plus.', undefined, 'fr');
+    const next = s.begin('reply');
+    s.add(next, 'Je suis encore là.', undefined, 'fr');
+    s.setEngine('light', 'voxcpm2');
+    assert.equal(s.loaded, 'expressive', 'not mid-sentence');
+    s.end(next);
+    evs.length = 0;
+    await until(quiet(evs));
+    assert.deepEqual(await since(mark), [
+      'voxcpm2 fr: Bimo a mis la musique en pause.',
+      'voxcpm2 cancel',
+      'voxcpm2 fr: Je suis encore là.',
+    ]);
+    assert.equal(s.loaded, 'light', 'the voice changed takes over once he is quiet');
+  } finally {
+    s.close();
+    await rm(join(dir, 'vox-slow'), { force: true });
   }
 });
 

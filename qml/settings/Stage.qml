@@ -401,6 +401,9 @@ Item {
         function onExpressiveVoiceChanged() {
             stage.play("expressiveVoice", stage.store.expressiveVoice);
         }
+        function onSpeakLangChanged() {
+            stage.play("speakLang", stage.store.speakLang);
+        }
         function onVoiceLangChanged() {
             stage.play("voiceLang", stage.store.voiceLang);
         }

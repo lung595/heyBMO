@@ -23,6 +23,7 @@ Item {
     property string voiceBack: load("voiceBack")
     property string voiceEngine: load("voiceEngine")
     property string expressiveVoice: load("expressiveVoice")
+    property string speakLang: load("speakLang")
     property int sleepAfter: load("sleepAfter")
     property string voiceLang: load("voiceLang")
     property string dictationEngine: load("dictationEngine")
