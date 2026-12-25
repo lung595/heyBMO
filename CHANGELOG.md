@@ -3,13 +3,17 @@
 All notable changes to Bmo are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/).
 
-## Unreleased
+## 0.12.0 - 2026-12-25
 
 ### Added
 
 - **A voice of your own, with VoxCPM2**: Settings › Voice › Expressive voice has a new choice that clones a voice from clips you give it, one per mood, and streams: his first words come within about a tenth of a second, with his mouth in sync. It needs an NVIDIA card with 7.5 GB of memory free and a folder you make yourself (CONTRIBUTING.md, "Make a VoxCPM2 voice"); without them the light voice speaks. A voice cloned from a real person needs that person's consent.
 
 - **BMO speaks French**: Settings › Voice › Spoken language chooses what he says aloud: English (the default, as before), Français, or Auto, the language of his reply (English when it is neither). The VoxCPM2 voice alone speaks French, with numbers, times and units said as in French and a mouth that follows its sounds. When it cannot (its files missing, 7.5 GB of graphics memory not free, power saver, an error), he stays silent in French and the text stays on screen: an English voice never reads French any more, not even with Read aloud. His gags and recorded lines stay in English.
+
+### Fixed
+
+- Talking to BMO with the voice key, before the chat was opened once, now uses your voice settings instead of the default ones.
 
 ## 0.11.1 - 2026-12-22
 
