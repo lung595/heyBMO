@@ -56,19 +56,14 @@ import time
 ctypes.CDLL(None).prctl(15, b"bmo-voice", 0, 0, 0)  # PR_SET_NAME, first: the process list shows BMO Voice
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 # first: it keeps stdout for the protocol
-from speech_shared import Light, dropped, emit, jobs, mood_of, pieces, reader, resample, s16, wait_loaded  # noqa: E402
+from speech_shared import HOME, Light, chunk, dropped, emit, jobs, pieces, reader, resample, s16, wait_loaded  # noqa: E402
 
 import numpy as np  # noqa: E402
 from speech_align import viterbi  # noqa: E402
 from speech_marks import phoneme_marks  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-HOME = os.environ.get("BMO_EXPRESSIVE") or os.path.expanduser("~/.local/share/heybmo/expressive")
 os.environ.setdefault("HF_HOME", os.path.join(HOME, "hf"))
-os.environ.setdefault("HF_HUB_OFFLINE", "1")  # the weights are installed: never download while BMO talks
-os.environ.setdefault("TQDM_DISABLE", "1")  # Chatterbox's progress bars would fill the daemon's log
-# torch.compile's kernels, kept: compiled again only when torch or the code changes (~60 s instead of ~10 s)
-os.environ.setdefault("TORCHINDUCTOR_CACHE_DIR", os.path.expanduser("~/.cache/heybmo/inductor"))
 RVC = os.path.join(HOME, "rvc")
 USE_RVC = os.environ.get("BMO_VOICE_RVC") == "1" and os.path.exists(os.path.join(RVC, "bmo.pth"))
 VOICE = os.environ.get("BMO_VOICE_EXPRESSIVE") or "hybrid-fish"
@@ -766,8 +761,7 @@ def opening(job, text):
     if y is None:
         return text
     y = np.concatenate([y, np.zeros(int(0.12 * SR), np.float32)])  # with the take's tail, about M3's own pause there
-    emit({"type": "chunk", "id": job["id"], "pcm": base64.b64encode(s16(y)).decode(),
-          "phonemes": marks, **mood_of(job), "engine": "expressive", "tries": tries})
+    chunk(job, y, marks, "expressive", tries=tries)
     return head[1]
 
 
@@ -822,11 +816,9 @@ def main():
                 break
             if y is None:
                 for pcm, ph in light.say(text):
-                    emit({"type": "chunk", "id": job["id"], "pcm": base64.b64encode(s16(pcm)).decode(),
-                          "phonemes": ph, **mood_of(job), "engine": "light", "tries": tries})
+                    chunk(job, pcm, ph, "light", tries=tries)
             else:
-                emit({"type": "chunk", "id": job["id"], "pcm": base64.b64encode(s16(y)).decode(),
-                      "phonemes": marks, **mood_of(job), "engine": "expressive", "tries": tries})
+                chunk(job, y, marks, "expressive", tries=tries)
         emit({"type": "done", "id": job["id"]})
 
 

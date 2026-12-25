@@ -7,7 +7,7 @@ stdin, JSON lines:  {"type": "say", "id": "u3", "text": "...", "mood": "excited"
 stdout, JSON lines: {"type": "ready", "sr": 48000}
                     {"type": "chunk", "id": "u3", "pcm": "<base64 s16le mono>", "phonemes": [["t", 0.1, 0.05], ...],
                      "more": true, "mood": "excited", "engine": "expressive"}
-                    {"type": "done", "id": "u3"}  (with "failed": true when a French sentence could not be said)
+                    {"type": "done", "id": "u3"}  (with "failed": true when the loaded voice could not say a sentence)
 A sentence comes in chunks of about 0.1 s, each sent as the model gives it; more: it goes on from the chunk before. The
 phonemes are the whole sentence's so far, from its start, placed better at each chunk (speech_marks.py's spread).
 It is ready at once: while the voice loads (15 to 30 s, over a minute the first time) a reply waits, and what the voice cannot say (files missing or
@@ -26,7 +26,6 @@ voice.json, which holds every setting of the voice (CONTRIBUTING.md, "Make a Vox
              ({mood: an instruction}, for clips false); optional
 """
 
-import base64
 import ctypes
 import json
 import os
@@ -38,19 +37,14 @@ from concurrent.futures import ThreadPoolExecutor
 
 ctypes.CDLL(None).prctl(15, b"bmo-voice", 0, 0, 0)  # PR_SET_NAME, first: the process list shows BMO Voice
 # first: it keeps stdout for the protocol
-from speech_shared import Light, dropped, emit, jobs, mood_of, pieces, reader, s16, wait_loaded  # noqa: E402
+from speech_shared import HOME, Light, chunk, dropped, emit, jobs, pieces, reader, wait_loaded  # noqa: E402
 
 import numpy as np  # noqa: E402
 from speech_marks import spread  # noqa: E402
 
-HOME = os.environ.get("BMO_EXPRESSIVE") or os.path.expanduser("~/.local/share/heybmo/expressive")
 VOICE = os.path.join(HOME, "voxcpm2/voice")
 os.environ.setdefault("HF_HOME", os.path.join(HOME, "voxcpm2/hf"))
-os.environ.setdefault("HF_HUB_OFFLINE", "1")  # the weights are installed: never download while BMO talks
-os.environ.setdefault("TQDM_DISABLE", "1")  # the model's progress bars would fill the daemon's log
 os.environ.setdefault("TOKENIZERS_PARALLELISM", "false")
-# torch.compile's kernels, kept: a load compiles them again only when torch or the code changes
-os.environ.setdefault("TORCHINDUCTOR_CACHE_DIR", os.path.expanduser("~/.cache/heybmo/inductor"))
 SR = 48000  # what it sends, the model's own rate
 
 
@@ -226,8 +220,7 @@ def stream(job, text):
             if dropped(job):
                 break
             more, sound = len(sound) > 0, np.concatenate([sound, y])
-            emit({"type": "chunk", "id": job["id"], "pcm": base64.b64encode(s16(y)).decode(), "more": more,
-                  "phonemes": spread(chars, voiced(sound), over), **mood_of(job), "engine": "expressive"})
+            chunk(job, y, spread(chars, voiced(sound), over), "expressive", more=more)
         return True
     except Exception as e:  # out of VRAM, a CUDA error: the worker goes on
         print(f"bmo voice: {e}", file=sys.stderr)
@@ -239,9 +232,9 @@ def stream(job, text):
 
 def main():
     global light
+    gpu.submit(load)
     light = Light(SR)
     threading.Thread(target=reader, daemon=True).start()
-    gpu.submit(load)
     emit({"type": "ready", "sr": SR})
     while (job := jobs.get()) is not None:
         wait_loaded(job, loaded)
@@ -249,14 +242,13 @@ def main():
         for text in pieces(job["text"]):
             if dropped(job):
                 break
-            if voice and stream(job, text) or dropped(job):
-                continue
-            if job.get("lang") == "fr":  # no other voice speaks it; a voice still loading has not failed
-                failed = failed or loaded.is_set()
-                continue
-            for pcm, ph in light.say(text):
-                emit({"type": "chunk", "id": job["id"], "pcm": base64.b64encode(s16(pcm)).decode(),
-                      "phonemes": ph, **mood_of(job), "engine": "light"})
+            if voice:
+                if stream(job, text) or dropped(job):
+                    continue
+                failed = True
+            if job.get("lang") != "fr":  # no other voice speaks French
+                for pcm, ph in light.say(text):
+                    chunk(job, pcm, ph, "light")
         emit({"type": "done", "id": job["id"], **({"failed": True} if failed else {})})
 
 

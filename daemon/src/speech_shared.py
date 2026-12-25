@@ -20,7 +20,12 @@ import numpy as np  # noqa: E402
 from scipy.signal import resample_poly  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-# a reply that comes while the voice still loads (about 10 s from the Island opening) waits for it, at most this
+HOME = os.environ.get("BMO_EXPRESSIVE") or os.path.expanduser("~/.local/share/heybmo/expressive")
+os.environ.setdefault("HF_HUB_OFFLINE", "1")  # the weights are installed: never download while BMO talks
+os.environ.setdefault("TQDM_DISABLE", "1")  # the models' progress bars would fill the daemon's log
+# torch.compile's kernels, kept: compiled again only when torch or the code changes (~60 s instead of ~10 s)
+os.environ.setdefault("TORCHINDUCTOR_CACHE_DIR", os.path.expanduser("~/.cache/heybmo/inductor"))
+# a reply that comes while the voice still loads (from the Island opening) waits for it, at most this
 # long: the light voice would say it at once, but it is another voice, and the user hears it as a worse one
 LOAD_WAIT_S = float(os.environ.get("BMO_VOICE_LOAD_WAIT_S", "40"))
 lock = threading.Lock()
@@ -65,9 +70,11 @@ def wait_loaded(job, loaded):
         pass
 
 
-# the mood a chunk goes back with: the mouth plays it
-def mood_of(job):
-    return {"mood": job["mood"]} if job.get("mood") else {}
+# a sentence's sound (float32) and its phonemes, sent with its mood, which the mouth plays; more: what a voice adds
+def chunk(job, y, phonemes, engine, **more):
+    mood = {"mood": job["mood"]} if job.get("mood") else {}
+    emit({"type": "chunk", "id": job["id"], "pcm": base64.b64encode(s16(y)).decode(), "phonemes": phonemes, **mood,
+          "engine": engine, **more})
 
 
 def resample(y, sr_from, sr_to):

@@ -101,9 +101,8 @@ type Utterance = {
   // when the sound written so far ends (ms since the epoch)
   playEnd: number;
   // the sound of the sentence being said, as far as it came (a streamed one comes in chunks)
-  sound: Buffer;
+  sound?: Buffer;
 };
-const NO_SOUND = Buffer.alloc(0);
 
 export function voiceReady(): boolean {
   return existsSync(PIPER);
@@ -275,7 +274,7 @@ export class Speaker {
   private setting: VoiceEngine = 'auto';
   private voice: ExpressiveVoice = 'hybrid-fish';
   private broken = false;
-  // a setting changed while he spoke: the worker is replaced at his next words
+  // the worker is to be replaced once he is quiet: a setting changed while he spoke, or it failed
   private stale = false;
   private idle: ReturnType<typeof setTimeout> | null = null;
   private readonly machine: (voice: ExpressiveVoice) => Machine;
@@ -334,8 +333,8 @@ export class Speaker {
     return this.worker ? this.engine : null;
   }
 
-  // Settings › Voice engine and Expressive voice: a worker that runs is replaced now if he is quiet, else at his
-  // next words
+  // Settings › Voice engine and Expressive voice: a worker that runs is replaced now if he is quiet, else once
+  // he is
   setEngine(v: VoiceEngine, voice: ExpressiveVoice = this.voice): void {
     if (v === this.setting && voice === this.voice) return;
     this.setting = v;
@@ -352,14 +351,17 @@ export class Speaker {
   }
 
   // loads the voice ahead, so the first sentence is not late: a use, which starts the idle clock again. The engine
-  // is picked when a worker starts; saving power, the expressive one makes way at once (never mid-sentence)
-  warm(): void {
+  // is picked when a worker starts; saving power, the expressive one makes way at once (never mid-sentence).
+  // VoxCPM2 that made way (a game took the memory, the power saver) comes back once it can, but not as he is about to
+  // speak (speaks): the light voice is ready, and a load is long
+  warm(speaks = false): void {
     if (!voiceReady()) return;
-    if (this.worker && this.engine === 'expressive' && !this.now && this.machine(this.voice).saving) this.kill();
-    if (this.worker && this.stale && !this.now) this.kill();
-    // VoxCPM2 made way (a game took the memory, the power saver): it comes back once it can
-    const back = this.voice === 'voxcpm2' && this.engine === 'light' && !this.broken;
-    if (this.worker && back && !this.now && this.pick()[0] === 'expressive') this.kill();
+    if (this.worker && !this.now) {
+      const back = !speaks && this.voice === 'voxcpm2' && !this.broken;
+      const swap =
+        this.engine === 'expressive' ? this.machine(this.voice).saving : back && this.pick()[0] === 'expressive';
+      if (this.stale || swap) this.kill();
+    }
     if (!this.worker) {
       const [engine, voice] = this.broken ? ['light' as const, this.voice] : this.pick();
       this.start(engine, voice);
@@ -382,9 +384,9 @@ export class Speaker {
   // a new utterance, after the one speaking is stopped; its id for add() and end()
   begin(kind: 'reply' | 'line'): string {
     this.stop();
-    this.warm();
+    this.warm(true);
     const id = `u${++this.count}`;
-    this.now = { id, kind, player: this.play(), waiting: 0, ended: false, playEnd: 0, sound: NO_SOUND };
+    this.now = { id, kind, player: this.play(), waiting: 0, ended: false, playEnd: 0 };
     return id;
   }
 
@@ -564,7 +566,6 @@ export class Speaker {
       waiting: 0,
       ended: true,
       playEnd: 1,
-      sound: NO_SOUND,
     };
     this.now = u;
     this.tune();
@@ -633,8 +634,8 @@ export class Speaker {
       for (const m of this.early.splice(0)) this.send(m);
       return;
     }
-    // VoxCPM2 could not say a French sentence (out of memory, its GPU lost in a suspend, a load that failed): a new
-    // worker once he is quiet
+    // VoxCPM2 could not say a sentence (out of memory, its GPU lost in a suspend): a new worker once he is quiet. A load
+    // that failed is only tried again after Sleep after, or English would wait for it each time
     if (m.type === 'done' && m.failed) this.stale = true;
     const u = this.now;
     if (!u || m.id !== u.id) return;
@@ -658,7 +659,7 @@ export class Speaker {
     u.player.stdin.write(pcm);
     u.playEnd = at + ms(pcm);
     if (first) this.broadcast({ type: 'speaking', on: true });
-    u.sound = more ? Buffer.concat([u.sound, pcm]) : pcm;
+    u.sound = more && u.sound ? Buffer.concat([u.sound, pcm]) : pcm;
     const shapes = visemes(phonemes, envelope(u.sound, this.sr));
     const len = Math.round(ms(u.sound));
     this.broadcast({ type: 'mouth', at: Math.round(u.playEnd - ms(u.sound)), shapes, len, ...(mood ? { mood } : {}) });

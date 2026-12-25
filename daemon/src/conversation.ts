@@ -1044,8 +1044,7 @@ export class Conversation {
 
   // the language a spoken sentence is in: its own words tell, whatever the setting asked of the model
   private langOf(s: string): SpokenLang {
-    if (this.quickLang === 'fr') return 'fr';
-    return clearLang(s) ?? this.quickLang ?? (this.speakLang === 'auto' ? this.userLang : this.speakLang);
+    return this.quickLang ?? clearLang(s) ?? (this.speakLang === 'auto' ? this.userLang : this.speakLang);
   }
 
   // a tool call: the exchange's topic (after a reload too), and the call kept to note its outcome

@@ -404,11 +404,11 @@ sentence in several chunks, all but the first marked `more`, each with the phone
   has one. The clips are played slower before they are cloned and the result faster by as much, which brings a high
   voice out more alive. It streams: a chunk of about 0.1 s leaves as soon as the model gives it, so the first sound
   comes early. An alignment needs the whole sentence, so the mouth's timings are estimated (`spread` in
-  `speech_marks.py`): the light voice's phonemes (espeak's French ones for French) run at a usual rate while there is voice, and a pause puts them back
-  on the nearest comma or full stop, better at each chunk. No take is checked nor made again; a sentence that fails
-  (out of memory, a CUDA error) is said by the light voice if it is English, and the worker goes on; if it is French the
-  worker says so (`failed`) and `speech.ts` starts a new one once he is quiet. All it needs is in `voxcpm2/` in
-  the expressive voice's folder, which the installer does not make and never removes: `venv/`, `hf/` and `voice/`, the
+  `speech_marks.py`): the light voice's phonemes (espeak's French ones for French) run at a usual rate while there
+  is voice, and a pause puts them back on the nearest comma or full stop, better at each chunk. No take is checked nor
+  made again; a sentence that fails (out of memory, a CUDA error) is said by the light voice if it is English, and the
+  worker goes on until he is quiet, when `speech.ts`, told so (`failed`), starts a new one. A load that failed is
+  tried again after Sleep after. All it needs is in `voxcpm2/` in the expressive voice's folder, which the installer does not make and never removes: `venv/`, `hf/` and `voice/`, the
   clips and `voice.json`, which holds every setting of the voice (CONTRIBUTING.md, "Make a VoxCPM2 voice"). What both
   workers need (the protocol, the queue and its cancel, the light voice's child) is in `speech_shared.py`.
 - **Which one** (Settings › Voice engine): Light; Expressive when its files, a CUDA GPU and AC power are there;

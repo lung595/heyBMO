@@ -128,7 +128,8 @@ export class Sentences {
   private join(list: string[]): string[] {
     const out: string[] = [];
     for (const s of list) {
-      if (this.short && clearLang(this.short) && clearLang(s) && clearLang(this.short) !== clearLang(s)) {
+      const [before, lang] = [clearLang(this.short), clearLang(s)];
+      if (before && lang && before !== lang) {
         out.push(this.short);
         this.short = '';
         this.first = false;

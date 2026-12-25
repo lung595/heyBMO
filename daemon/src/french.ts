@@ -1,11 +1,11 @@
 // Numbers, times, units and codes in French words, for the sentences BMO says in French: what say-block.ts does in
 // English for the other voices.
 
-const ONES =
+export const ONES =
   'zéro un deux trois quatre cinq six sept huit neuf dix onze douze treize quatorze quinze seize dix-sept dix-huit dix-neuf'.split(
     ' ',
   );
-const TENS = ' dix vingt trente quarante cinquante soixante'.split(' ');
+export const TENS = ' dix vingt trente quarante cinquante soixante'.split(' ');
 export function frenchWords(n: number): string {
   if (n < 20) return ONES[n];
   if (n < 100) {

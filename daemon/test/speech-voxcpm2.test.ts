@@ -249,7 +249,7 @@ test('out of memory in a French sentence: he stops there, no other voice takes i
     w.send({ type: 'say', id: 'u3', text: 'Another one out of memory, in English this time.', lang: 'en' });
     await w.done('u3');
     assert.ok(w.of('u1').length > 0 && w.of('u1').every((c) => c.engine === 'expressive'));
-    assert.deepEqual([w.end('u1')?.failed, w.end('u2')?.failed, w.end('u3')?.failed], [true, undefined, undefined]);
+    assert.deepEqual([w.end('u1')?.failed, w.end('u2')?.failed, w.end('u3')?.failed], [true, undefined, true]);
     assert.equal(w.of('u2').length, 21);
     assert.equal(w.of('u3').at(-1)?.engine, 'light');
   } finally {
@@ -329,7 +329,7 @@ test('a wrong voice.json: the log says what is wrong, the light voice speaks', {
       w.send({ type: 'say', id: 'u2', text: 'Personne ne dit ceci.', lang: 'fr' });
       await w.done('u2');
       assert.equal(w.of('u2').length, 0);
-      assert.equal(w.end('u2')?.failed, true);
+      assert.equal(w.end('u2')?.failed, undefined, 'the same load would fail again: not replaced for it');
       assert.match(w.err(), says);
       assert.deepEqual(
         w.of('u1').map((c) => c.engine),

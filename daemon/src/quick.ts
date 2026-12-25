@@ -12,6 +12,7 @@ import { failureOf, type Guides, isTimer, readGuides, type TargetGuide } from '.
 import type { Lang, Move, Widget } from '../../shared/protocol.ts';
 import { savePrivate } from '../../shared/trust.ts';
 import { DATA_HOME } from './config.ts';
+import { ONES as FRENCH_ONES, TENS as FRENCH_TENS } from './french.ts';
 import { ONES, pair, type SpokenMood, TENS, inWords as words } from './say-block.ts';
 
 export type QuickLang = 'fr' | 'en';
@@ -678,18 +679,13 @@ const widgetOf = (what: string): Act | null => {
 
 // Numbers said in words, French and English (a timer's minutes and hours)
 const NUMBER_WORDS: Record<string, number> = Object.fromEntries([
-  ...'zero un deux trois quatre cinq six sept huit neuf dix onze douze treize quatorze quinze seize'
-    .split(' ')
-    .map((w, i) => [w, i]),
+  ...FRENCH_ONES.slice(0, 17).map((w, i) => [w, i]),
+  ['zero', 0],
   ...ONES.map((w, i) => [w, i]),
   ['une', 1],
   ['a', 1],
   ['an', 1],
-  ['vingt', 20],
-  ['trente', 30],
-  ['quarante', 40],
-  ['cinquante', 50],
-  ['soixante', 60],
+  ...FRENCH_TENS.slice(2).map((w, i) => [w, 20 + 10 * i]),
   ...TENS.slice(2).map((w, i) => [w, 20 + 10 * i]),
 ]);
 const WORDS_RE = Object.keys(NUMBER_WORDS)
