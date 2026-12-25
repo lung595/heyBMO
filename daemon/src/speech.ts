@@ -38,6 +38,9 @@ export const expressiveCommand = (voice: ExpressiveVoice): [python: string, work
 // A voice not used this long is unloaded (the expressive one holds 3 to 4.3 GB of VRAM, VoxCPM2 6): Settings › General › Sleep
 // after (setIdle), 5 minutes until a chat says it; BMO_VOICE_IDLE_MS wins
 const IDLE_MS = Number(process.env.BMO_VOICE_IDLE_MS) || 5 * 60_000;
+// VoxCPM2 could not load (a wrong voice.json, memory taken meanwhile): tried again after this long, not at each use, as
+// a reply waits for a load
+const RETRY_MS = 5 * 60_000;
 // Auto leaves the GPU alone below this much free VRAM (what the voice holds, and a margin): a game or a model
 // already uses it. A hybrid holds M3 alone: fish-speech only made its takes, once. Short of it for its voice, Auto
 // takes the fast one (Chatterbox Nano) when that fits
@@ -274,6 +277,8 @@ export class Speaker {
   private setting: VoiceEngine = 'auto';
   private voice: ExpressiveVoice = 'hybrid-fish';
   private broken = false;
+  // when a VoxCPM2 that could not load, or died, may be tried again (RETRY_MS): no other voice speaks French
+  private retryAt = 0;
   // the worker is to be replaced once he is quiet: a setting changed while he spoke, or it failed
   private stale = false;
   private idle: ReturnType<typeof setTimeout> | null = null;
@@ -340,6 +345,7 @@ export class Speaker {
     this.setting = v;
     this.voice = voice;
     this.broken = false;
+    this.retryAt = 0;
     if (this.worker && !this.now) {
       this.kill();
       this.warm();
@@ -353,17 +359,18 @@ export class Speaker {
   // loads the voice ahead, so the first sentence is not late: a use, which starts the idle clock again. The engine
   // is picked when a worker starts; saving power, the expressive one makes way at once (never mid-sentence).
   // VoxCPM2 that made way (a game took the memory, the power saver) comes back once it can, but not as he is about to
-  // speak (speaks): the light voice is ready, and a load is long
+  // speak (speaks): the light voice is ready, and a load is long. It comes back once he has spoken (next)
   warm(speaks = false): void {
     if (!voiceReady()) return;
     if (this.worker && !this.now) {
-      const back = !speaks && this.voice === 'voxcpm2' && !this.broken;
+      const back = !speaks && this.voice === 'voxcpm2' && !this.broken && Date.now() >= this.retryAt;
       const swap =
         this.engine === 'expressive' ? this.machine(this.voice).saving : back && this.pick()[0] === 'expressive';
       if (this.stale || swap) this.kill();
     }
     if (!this.worker) {
-      const [engine, voice] = this.broken ? ['light' as const, this.voice] : this.pick();
+      const failed = this.broken || Date.now() < this.retryAt;
+      const [engine, voice] = failed ? ['light' as const, this.voice] : this.pick();
       this.start(engine, voice);
     }
     this.touch();
@@ -381,6 +388,12 @@ export class Speaker {
     return [engine, this.voice];
   }
 
+  // whether the voice speaks this language: VoxCPM2 alone speaks French
+  says(lang: SpokenLang): boolean {
+    if (!this.worker) this.warm();
+    return lang === 'en' || this.french;
+  }
+
   // a new utterance, after the one speaking is stopped; its id for add() and end()
   begin(kind: 'reply' | 'line'): string {
     this.stop();
@@ -394,7 +407,7 @@ export class Speaker {
   add(id: string, sentence: string, mood?: SpokenMood, lang: SpokenLang = 'en'): void {
     const u = this.now;
     const text = speakable(sentence, lang);
-    if (!u || u.id !== id || !text || !this.worker || (lang === 'fr' && !this.french)) return;
+    if (!u || u.id !== id || !text || !this.worker || !this.says(lang)) return;
     u.waiting++;
     // a reply waits for the expressive voice still loading; a line (a fall, a gag) goes at once
     const say: Say = {
@@ -426,10 +439,12 @@ export class Speaker {
       this.clip(clip);
       return;
     }
+    // a text with no telling word takes the whole text's language, or its punctuation's ("Pause !")
+    const lang = clearLang(text) ?? (/\s[!?»]/.test(text) ? 'fr' : 'en');
     const id = this.begin('line');
     const sentences = new Sentences(8);
     for (const s of [...sentences.push((this.engine === 'light' && PIPER_SAYS[text]) || text), ...sentences.flush()])
-      this.add(id, s, undefined, clearLang(s) ?? 'en');
+      this.add(id, s, undefined, clearLang(s) ?? lang);
     this.end(id);
   }
 
@@ -448,7 +463,7 @@ export class Speaker {
 
   // the reply ended: a worker to replace is (the next one loads meanwhile), and the song that waited starts
   private next(): void {
-    if (this.stale) this.warm();
+    this.warm();
     const q = this.queued;
     this.queued = null;
     q?.();
@@ -498,7 +513,7 @@ export class Speaker {
       this.worker = null;
       if (engine === 'expressive' && !this.ready) {
         // the expressive voice could not start: the light one says what waited, silently
-        this.broken = true;
+        this.fail();
         this.start('light');
         const u = this.now;
         const waited = this.early.length;
@@ -509,7 +524,7 @@ export class Speaker {
         return;
       }
       this.ready = false;
-      if (engine === 'expressive') this.broken = true;
+      if (engine === 'expressive') this.fail();
       this.stop();
     };
     w.on('error', (e) => {
@@ -521,6 +536,12 @@ export class Speaker {
     createInterface({ input: w.stdout }).on('line', (line) => {
       if (this.worker === w) this.read(line);
     });
+  }
+
+  // the expressive voice died or could not load
+  private fail(): void {
+    if (this.voice === 'voxcpm2') this.retryAt = Date.now() + RETRY_MS;
+    else this.broken = true;
   }
 
   private kill(): void {
@@ -634,8 +655,14 @@ export class Speaker {
       for (const m of this.early.splice(0)) this.send(m);
       return;
     }
-    // VoxCPM2 could not say a sentence (out of memory, its GPU lost in a suspend): a new worker once he is quiet. A load
-    // that failed is only tried again after Sleep after, or English would wait for it each time
+    // VoxCPM2 could not load: its worker is the light voice from now on, until RETRY_MS
+    if (m.type === 'failed') {
+      this.engine = 'light';
+      this.french = false;
+      this.fail();
+      return;
+    }
+    // VoxCPM2 could not say a sentence (out of memory, its GPU lost in a suspend): a new worker once he is quiet
     if (m.type === 'done' && m.failed) this.stale = true;
     const u = this.now;
     if (!u || m.id !== u.id) return;

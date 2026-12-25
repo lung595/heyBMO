@@ -379,7 +379,7 @@ export async function serve(): Promise<void> {
               });
             break;
           }
-          conversation.warmVoice();
+          conversation.warmVoice(true);
         }
         dictation.handle(m, from);
         break;

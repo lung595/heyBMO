@@ -63,6 +63,7 @@ class VoxCPM:
     tts_model = Model()
     @classmethod
     def from_pretrained(cls, name, **k):
+        assert os.environ["HF_HOME"].endswith("voxcpm2/hf")
         time.sleep(float(os.environ.get("LOAD_S", "0")))
         return cls()
 `,
@@ -114,6 +115,7 @@ async function start(voice: unknown, env: Record<string, string> = {}) {
   const p: ChildProcessByStdio<Writable, Readable, Readable> = spawn('python3', [join(SRC, 'speech-voxcpm2.py')], {
     env: {
       ...process.env,
+      HF_HOME: '/elsewhere',
       PYTHONPATH: join(dir, 'py'),
       PYTHONDONTWRITEBYTECODE: '1',
       BMO_EXPRESSIVE: join(dir, home),
@@ -197,6 +199,22 @@ test('a sentence comes in chunks, its phonemes from its start, and voice.json sa
       { text: 'Hey Beemo. Ready to go on an adventure?', prompt: 'Loud words! ', steps: 9, cfg: 1.5 },
       { text: 'Salut Bimo. On y va?', prompt: 'Calm words. ', steps: 9, cfg: 2 },
     ]);
+  } finally {
+    w.kill();
+  }
+});
+
+test('a sentence longer than the model says at once is cut between words, and all of it is said', {
+  skip,
+}, async () => {
+  const w = await start(VOICE);
+  try {
+    const text = `${'du pain, du beurre, des œufs, '.repeat(30)}et du lait.`;
+    w.send({ type: 'say', id: 'u1', text, lang: 'fr' });
+    await w.done('u1');
+    const asked = (await w.asked()).map((a) => a.text);
+    assert.equal(asked.length, 2);
+    assert.equal(asked.join(' '), text);
   } finally {
     w.kill();
   }
@@ -331,6 +349,7 @@ test('a wrong voice.json: the log says what is wrong, the light voice speaks', {
       assert.equal(w.of('u2').length, 0);
       assert.equal(w.end('u2')?.failed, undefined, 'the same load would fail again: not replaced for it');
       assert.match(w.err(), says);
+      assert.equal(w.got.filter((m) => m.type === 'failed').length, 1, 'the speaker is told once');
       assert.deepEqual(
         w.of('u1').map((c) => c.engine),
         ['light'],

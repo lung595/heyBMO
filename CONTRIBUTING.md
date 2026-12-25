@@ -206,13 +206,14 @@ caveman and ponytail (`BORROWED`, `shared/skills.ts`) never reach BMO.
 ### Make a VoxCPM2 voice
 
 Settings › Expressive voice › VoxCPM2 speaks English and French (Settings › Spoken language) with a voice cloned from
-clips you give it, on an NVIDIA card with 7.5 GB of memory free. **A voice cloned from a real person needs that person's consent**, and its clips, their texts and an
-adapter trained on them stay on your PC: never in this repo, an issue or a pull request. There is no installer: make
-the folder by hand (about 15 GB).
+clips you give it, on an NVIDIA card with 7.5 GB of memory free. **A voice cloned from a real person needs that person's consent**, and its
+clips, their texts and an adapter trained on them stay on your PC: never in this repo, an issue or a pull request.
+There is no installer: make the folder by hand (about 15 GB). torch is pinned: VoxCPM 2.0.3 does not load with 2.16.
 
 ```sh
 mkdir -p ~/.local/share/heybmo/expressive/voxcpm2/voice && cd ~/.local/share/heybmo/expressive/voxcpm2
-uv venv --python 3.12 venv && uv pip install --python venv/bin/python voxcpm==2.0.3
+uv venv --python 3.12 venv
+uv pip install --python venv/bin/python --torch-backend cu128 voxcpm==2.0.3 torch==2.11.0 torchaudio==2.11.0
 HF_HOME="$PWD/hf" venv/bin/hf download openbmb/VoxCPM2
 ```
 

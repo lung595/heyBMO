@@ -334,8 +334,8 @@ that hold no message (`~/.claude/file-history/<id>/` lists the tools used, `~/.c
 ## His voice
 
 BMO speaks English with `assets/voice/bmo.onnx` (Piper), or with the expressive voice, whatever the screen's
-language, unless Settings › Voice › Spoken language says otherwise (below). His voice is the only thing heard, with his recorded lines ("Hey!", the rizz line, "BMO is so warm!"): no sound effects. The model writes a
-short spoken version first in every reply, in a `<say mood="…">…</say>` block (`prompt.ts`; moods: excited, happy,
+language, unless Settings › Voice › Spoken language says otherwise (below). His voice is the only thing heard, with
+his recorded lines ("Hey!", the rizz line, "BMO is so warm!"): no sound effects. The model writes a short spoken version first in every reply, in a `<say mood="…">…</say>` block (`prompt.ts`; moods: excited, happy,
 sad, question, proud, sleepy, neutral). `say-block.ts` takes it out of the stream as it comes, so the screen, the
 history and a chat that reconnects never see it, even when a tag is cut between two chunks, and reads its mood.
 Its sentences go to `speech.ts` as each one is whole, before the screen's text arrives; a sentence under eight
@@ -407,8 +407,8 @@ sentence in several chunks, all but the first marked `more`, each with the phone
   `speech_marks.py`): the light voice's phonemes (espeak's French ones for French) run at a usual rate while there
   is voice, and a pause puts them back on the nearest comma or full stop, better at each chunk. No take is checked nor
   made again; a sentence that fails (out of memory, a CUDA error) is said by the light voice if it is English, and the
-  worker goes on until he is quiet, when `speech.ts`, told so (`failed`), starts a new one. A load that failed is
-  tried again after Sleep after. All it needs is in `voxcpm2/` in the expressive voice's folder, which the installer does not make and never removes: `venv/`, `hf/` and `voice/`, the
+  worker goes on until he is quiet, when `speech.ts`, told so (`failed`), starts a new one. After a load that
+  failed, or a worker that died, the light voice speaks and VoxCPM2 is tried again 5 minutes later. All it needs is in `voxcpm2/` in the expressive voice's folder, which the installer does not make and never removes: `venv/`, `hf/` and `voice/`, the
   clips and `voice.json`, which holds every setting of the voice (CONTRIBUTING.md, "Make a VoxCPM2 voice"). What both
   workers need (the protocol, the queue and its cancel, the light voice's child) is in `speech_shared.py`.
 - **Which one** (Settings › Voice engine): Light; Expressive when its files, a CUDA GPU and AC power are there;
@@ -420,7 +420,8 @@ sentence in several chunks, all but the first marked `more`, each with the phone
   at his first words, and stops after Sleep after without a word (the expressive one frees about 4.4 GB of VRAM
   with M3 or a hybrid, 3 GB with fish-speech, 6 GB with VoxCPM2).
   It is swapped while he is quiet when the setting changes or the PC goes on battery; when VoxCPM2 made way (memory,
-  power), each use looks whether it can come back.
+  power), each use looks whether it can come back, but not right before an English reply: the light voice says that one,
+  and it comes back once he has spoken.
 
 - **When he speaks** (Settings › Voice): Off, Dictation (the reply to a dictated message, the default) or
   Always. The lines of gags and falls (in English, in a bubble) speak unless Off; they never cut a reply. As he

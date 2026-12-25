@@ -191,9 +191,21 @@ Item {
         sourceComponent: DaemonLink {
             history: "none"
             topics: ["listen", "heard", "done", "error"]
-            onUp: if (keys.pending) {
-                send(keys.pending);
-                keys.pending = null;
+            onUp: {
+                // a daemon this press started has seen no chat: his voice's settings, before he answers
+                const s = keys.plugin?.store;
+                if (s)
+                    send({
+                        "type": "set",
+                        "voice": s.voice,
+                        "voiceEngine": s.voiceEngine,
+                        "expressiveVoice": s.expressiveVoice,
+                        "speakLang": s.speakLang ?? "en"
+                    });
+                if (keys.pending) {
+                    send(keys.pending);
+                    keys.pending = null;
+                }
             }
             onDown: {
                 // the daemon went away mid-round: nothing will come back

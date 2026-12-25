@@ -243,7 +243,7 @@ const EN_WORDS = wordSet(
   "the is are you your to and it of i in what this that with for my we he she they not be was have has do now can will at from here there it's i'm you're don't let's all yes",
 );
 const FR_WORDS = wordSet(
-  'le la les est et tu vous nous de un une je ton mon ma ça pas en du des au aux pour va mis il elle sur dans avec que qui ne se ce cette ou où oui non mais très bien sont suis merci voilà',
+  'le la les est et tu vous nous de un une je ton mon ma ça pas en du des au aux pour va mis il elle sur dans avec que qui ne se ce cette ou où oui non mais très bien sont suis merci voilà quel quelle bonne toi',
 );
 const ELISION = /^(?:[cdjlmnst]|qu)'\p{L}/u; // c'est, l'heure, j'ai
 const ACCENT = /[àâçéèêëîïôûùœ]/i;
@@ -258,9 +258,12 @@ function count(text: string): { en: number; fr: number } {
   }
   return n;
 }
+// a title, whose words say nothing of the sentence's: in quotes, or a run of capitals after the first word ("BMO lance
+// The Dark Side of the Moon !")
+const TITLE = /["“«][^"”»]*["”»]|(?<=\S\s+)\p{Lu}[\p{L}'’]*(?:\s+(?:\p{Ll}{1,3}\s+){0,3}\p{Lu}[\p{L}'’]*)+/gu;
 // null: nothing in it tells ("Okay!", "Pause.")
 export function clearLang(text: string): SpokenLang | null {
-  const { en, fr } = count(text);
+  const { en, fr } = count(text.replace(TITLE, ''));
   if (fr > en || (fr === en && ACCENT.test(text))) return 'fr';
   return en > fr ? 'en' : null;
 }

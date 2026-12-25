@@ -63,7 +63,7 @@ import { type Speaker, voiceReady } from './speech.ts';
 
 // What the conversation needs of the voice (tests give a fake)
 export type Voice = Pick<Speaker, 'warm' | 'begin' | 'add' | 'end' | 'line' | 'stop' | 'close' | 'setEngine'> &
-  Partial<Pick<Speaker, 'sing'>>;
+  Partial<Pick<Speaker, 'sing' | 'says'>>;
 
 // The message as the brain gets it: the time and the reply's language first (BMO_NOW_LINE=off: the tests that check
 // the exact text)
@@ -462,8 +462,8 @@ export class Conversation {
   }
 
   // the Island shows BMO, or the user holds Space: his voice loads now unless Voice is off
-  warmVoice(): void {
-    if (this.voice !== 'off') this.speaker.warm();
+  warmVoice(speaks = false): void {
+    if (this.voice !== 'off') this.speaker.warm(speaks && this.usual() === 'en');
   }
 
   // he sings a song (sing.ts; 'random': one of them), aloud unless Voice is off, then the face's act alone; false when
@@ -645,12 +645,13 @@ export class Conversation {
     this.approvals.cmds = [];
     // the `bmo` terminal is silent: he never speaks a reply written there
     this.speakTurn = !cwd && this.wouldSpeak(dictated);
-    if (this.speakTurn) this.speaker.warm();
+    this.userLang = clearLang(text) ?? (this.chatLang === 'fr' ? 'fr' : 'en');
+    // in French, a voice that made way may as well come back now: no other one can say the reply
+    if (this.speakTurn) this.speaker.warm(this.usual() === 'en');
     this.block = new SayFilter();
     this.did = new DidFilter();
     this.sentences = new Sentences(8, 4);
     this.utterance = '';
-    this.userLang = clearLang(text) ?? (this.chatLang === 'fr' ? 'fr' : 'en');
     this.quickLang = null;
     this.sentAt = Date.now();
     this.firstDelta = 0;
@@ -1037,6 +1038,8 @@ export class Conversation {
       const lang = this.langOf(s);
       // a sentence written in French though he speaks English stays silent
       if (lang === 'fr' && this.speakLang === 'en') continue;
+      // nor one no voice can say: it takes nothing from a line or a song being said
+      if (this.speaker.says?.(lang) === false) continue;
       this.utterance ||= this.speaker.begin('reply');
       this.speaker.add(this.utterance, s, this.block.mood, lang);
     }
@@ -1044,7 +1047,11 @@ export class Conversation {
 
   // the language a spoken sentence is in: its own words tell, whatever the setting asked of the model
   private langOf(s: string): SpokenLang {
-    return this.quickLang ?? clearLang(s) ?? (this.speakLang === 'auto' ? this.userLang : this.speakLang);
+    return this.quickLang ?? clearLang(s) ?? this.usual();
+  }
+  // the language he is likely to speak this turn, before a word of it is known
+  private usual(): SpokenLang {
+    return this.speakLang === 'auto' ? this.userLang : this.speakLang;
   }
 
   // a tool call: the exchange's topic (after a reload too), and the call kept to note its outcome

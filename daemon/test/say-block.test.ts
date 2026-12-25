@@ -160,7 +160,16 @@ test("a sentence's language: its small words tell, a word both share or a name d
     assert.equal(clearLang(s), 'fr', s);
   for (const s of ['Done! BMO paused the music.', 'Here is the café you like.', 'It is on my screen.'])
     assert.equal(clearLang(s), 'en', s);
-  for (const s of ['Okay!', 'Pause.', 'Playing Minecraft Volume Alpha by C418!']) assert.equal(clearLang(s), null, s);
+  // a title is not the sentence's language
+  assert.equal(clearLang('Je mets The Dark Side of the Moon !'), 'fr');
+  assert.equal(clearLang('Here is La Vie en Rose!'), 'en');
+  for (const s of [
+    'BMO lance The Dark Side of the Moon !',
+    'Okay!',
+    'Pause.',
+    'Playing Minecraft Volume Alpha by C418!',
+  ])
+    assert.equal(clearLang(s), null, s);
 });
 
 test('sentences: French and English never go together, short as they are', () => {

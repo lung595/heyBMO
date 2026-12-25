@@ -7,7 +7,7 @@
 import { execFileSync, spawn } from 'node:child_process';
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { expressiveCommand, expressiveEnv, PIPER } from '../../daemon/src/speech.ts';
 import { sleep, stats, writeData } from './common.ts';
@@ -206,7 +206,8 @@ export async function runVoice(voice: string, outDir: string, extraEnv: Record<s
   });
   for (const r of rows) {
     const heard = readFileSync(r.file + '.txt', 'utf8').trim();
-    Object.assign(r, { heard, missed: missed(r.text, heard) });
+    // its name alone: the results are committed, and a path holds the user's name
+    Object.assign(r, { heard, missed: missed(r.text, heard), file: basename(r.file) });
   }
   return {
     loadMs: Math.round(loadMs),
@@ -226,9 +227,10 @@ if (import.meta.main) {
   const voices = (process.argv[3] ?? 'hybrid-fish,m3,fast,piper').split(',');
   const out: Record<string, unknown> = {};
   for (const v of voices) {
-    out[v] = await runVoice(v, join(homedir(), '.cache/heybmo/perf', 'voice-' + label, v)).catch((e) => ({
-      error: String(e).slice(0, 2000),
-    }));
+    out[v] = await runVoice(v, join(homedir(), '.cache/heybmo/perf', 'voice-' + label, v)).catch((e) => {
+      console.error(String(e)); // not in the results: a worker's log names the voice's files
+      return { error: 'failed' };
+    });
     const { rows: _, ...brief } = out[v] as Record<string, unknown>;
     console.log(v, JSON.stringify(brief));
   }

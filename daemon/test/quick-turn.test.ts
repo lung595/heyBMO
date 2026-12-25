@@ -281,6 +281,27 @@ test("Spoken language, Auto: a quick command and a reply are said in the reply's
   assert.deepEqual(await c.turn('¿qué tal?', 'La música está en pausa.'), []);
 });
 
+test('French with no voice for it: he does not even begin, so a line or a song goes on; the text shows', async () => {
+  const log: string[] = [];
+  const c = await open(true, {
+    ...silent,
+    warm: (speaks?: boolean) => void log.push(`warm ${speaks}`),
+    begin: () => {
+      log.push('begin');
+      return 'u';
+    },
+    says: (lang: string) => lang === 'en',
+  } as typeof silent);
+  c.conv.set({ voice: 'always', speakLang: 'auto' });
+  await c.say('coupe le bluetooth');
+  // a voice that made way comes back for a French reply, not right before an English one
+  assert.deepEqual(log, ['warm false']);
+  assert.equal((c.evs.findLast((e) => e.type === 'done') as { text: string }).text, 'Bluetooth coupé.');
+  await c.say('how are you?');
+  await c.reply('<say>BMO is very happy today.</say>Great!');
+  assert.deepEqual(log.slice(1), ['warm true', 'begin']);
+});
+
 test('Spoken language, Français: a quick command says it in French, whatever the reply is in', async () => {
   const c = await heard('fr');
   assert.deepEqual(await c.turn('turn off bluetooth'), ['fr: Bluetooth coupé.']);

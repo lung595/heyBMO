@@ -351,7 +351,7 @@ test('Auto, short of VRAM for its voice, starts the fast one (Nano) when it fits
 });
 
 // VoxCPM2's folder, with a python that streams a sentence in three chunks of 0.1 s; a file "vox-fails": it cannot say a
-// French one; "vox-crash": it dies before it is ready, "vox-slow": it is ready 0.3 s after its start
+// French one; "vox-noload": it could not load; "vox-crash": it dies before it is ready, "vox-slow": it is ready 0.3 s after its start
 const STREAM = `#!/usr/bin/env node
 const out = (o) => process.stdout.write(JSON.stringify(o) + '\\n');
 const fs = require('fs'), log = (s) => fs.appendFileSync(process.env.LOG_DIR + '/worker.log', s + '\\n');
@@ -359,6 +359,7 @@ const here = (f) => fs.existsSync(process.env.LOG_DIR + '/' + f);
 log('start voxcpm2 ' + process.pid + ' ' + process.argv[2]);
 if (here('vox-crash')) setTimeout(() => process.exit(1), 100);
 else setTimeout(() => out({ type: 'ready', sr: 48000 }), here('vox-slow') ? 300 : 0);
+if (here('vox-noload')) setTimeout(() => out({ type: 'failed' }), 20);
 require('readline').createInterface({ input: process.stdin }).on('line', (l) => {
   const m = JSON.parse(l);
   if (m.type !== 'say') return log('voxcpm2 ' + m.type);
@@ -460,6 +461,11 @@ test('French: VoxCPM2 says it, his name as it sounds there, and a text read alou
     s.line('Il est 14 h 05 et tout est calme ici.');
     await until(quiet(evs));
     assert.equal((await since(mark)).at(-1), 'voxcpm2 fr: Il est quatorze heures cinq et tout est calme ici.');
+    // its punctuation tells, when no word does
+    evs.length = 0;
+    s.line('Super idée, petit humain !');
+    await until(quiet(evs));
+    assert.equal((await since(mark)).at(-1), 'voxcpm2 fr: Super idée, petit humain !');
   } finally {
     s.close();
   }
@@ -561,6 +567,32 @@ test('VoxCPM2 fails a French sentence (its GPU lost in a suspend): silence, and 
   }
 });
 
+test('VoxCPM2 could not load: the light voice is the one there, and it is not tried again at each use', async () => {
+  await writeFile(join(dir, 'vox-noload'), '');
+  const evs: ServerEvent[] = [];
+  const s = new Speaker((e) => evs.push(e), { machine: () => desk() });
+  const now = Date.now;
+  try {
+    s.setEngine('expressive', 'voxcpm2');
+    s.warm();
+    assert.ok(s.says('fr'), 'as far as he knows');
+    await until(() => s.loaded === 'light');
+    assert.deepEqual([s.says('fr'), s.says('en')], [false, true]);
+    const pid = await lastPid('voxcpm2');
+    s.warm();
+    assert.ok(alive(pid));
+    await rm(join(dir, 'vox-noload'));
+    Date.now = () => now() + 6 * 60_000;
+    s.warm();
+    assert.equal(s.loaded, 'expressive');
+    await until(() => !alive(pid));
+  } finally {
+    Date.now = now;
+    s.close();
+    await rm(join(dir, 'vox-noload'), { force: true });
+  }
+});
+
 test('VoxCPM2 made way for a game: it comes back once the memory is free, also when it held it itself', async () => {
   let free = AUTO_FREE_MB.voxcpm2 - 1;
   const s = new Speaker(() => {}, { machine: () => desk({ freeMb: () => free }) });
@@ -569,8 +601,13 @@ test('VoxCPM2 made way for a game: it comes back once the memory is free, also w
     s.warm();
     assert.equal(s.loaded, 'light');
     free = AUTO_FREE_MB.voxcpm2;
-    s.warm();
-    assert.equal(s.loaded, 'expressive');
+    // not as he is about to speak, as a load is long: once he has spoken
+    s.warm(true);
+    const id = s.begin('reply');
+    s.add(id, 'The game is over.');
+    assert.equal(s.loaded, 'light');
+    s.end(id);
+    await until(() => s.loaded === 'expressive');
     await until(async () => (await lines('worker.log')).at(-1)?.startsWith('start voxcpm2') ?? false);
     // another expressive voice, then it again: the one that goes still holds the memory for a moment
     s.setEngine('expressive', 'm3');

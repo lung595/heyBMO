@@ -82,7 +82,7 @@ export function frenchNumbers(text: string): string {
     .replace(/(^|[ (])[-−](?=\d)/g, '$1moins ')
     .replace(/(?<![\d-])(\d{1,3})-(?=\d{1,3}(?![\d-]))/g, '$1 à ') // 10-15 °C
     .replace(
-      /\b(\d{1,2}) ?[h:] ?([0-5]\d)(?: ?(?:min|mn))?(?![\p{L}\p{N}])/gu, // 14 h 05, 9:30
+      /\b(\d{1,2})(?: ?h ?|:)([0-5]\d)(?: ?(?:min|mn))?(?![\p{L}\p{N}])/gu, // 14 h 05, 9:30, not "étape 2 : 30"
       (_, h, m) => `${+h} heure${+h > 1 ? 's' : ''}${+m ? ` ${+m}` : ''}`,
     )
     .replace(new RegExp(`\\b1(?:er(?!\\p{L})|(?= (?:${MONTH})(?!\\p{L})))`, 'gu'), 'premier')

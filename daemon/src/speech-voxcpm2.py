@@ -7,6 +7,7 @@ stdin, JSON lines:  {"type": "say", "id": "u3", "text": "...", "mood": "excited"
 stdout, JSON lines: {"type": "ready", "sr": 48000}
                     {"type": "chunk", "id": "u3", "pcm": "<base64 s16le mono>", "phonemes": [["t", 0.1, 0.05], ...],
                      "more": true, "mood": "excited", "engine": "expressive"}
+                    {"type": "failed"}  (the voice could not load: the light one goes on)
                     {"type": "done", "id": "u3"}  (with "failed": true when the loaded voice could not say a sentence)
 A sentence comes in chunks of about 0.1 s, each sent as the model gives it; more: it goes on from the chunk before. The
 phonemes are the whole sentence's so far, from its start, placed better at each chunk (speech_marks.py's spread).
@@ -32,6 +33,7 @@ import os
 import re
 import sys
 import tempfile
+import textwrap
 import threading
 from concurrent.futures import ThreadPoolExecutor
 
@@ -43,9 +45,10 @@ import numpy as np  # noqa: E402
 from speech_marks import spread  # noqa: E402
 
 VOICE = os.path.join(HOME, "voxcpm2/voice")
-os.environ.setdefault("HF_HOME", os.path.join(HOME, "voxcpm2/hf"))
+os.environ["HF_HOME"] = os.path.join(HOME, "voxcpm2/hf")  # whatever the session's: the model is there
 os.environ.setdefault("TOKENIZERS_PARALLELISM", "false")
 SR = 48000  # what it sends, the model's own rate
+PIECE = 500  # letters: a longer sentence is cut between two words, or the model would stop before its end
 
 
 # voice.json, checked: a wrong one says what is wrong
@@ -158,7 +161,7 @@ class Voice:
         made = self.m._generate_with_prompt_cache(
             target_text=text,
             prompt_cache=clip,
-            max_len=600,  # a minute
+            max_len=600,  # a minute (PIECE is shorter)
             inference_timesteps=v["steps"],
             cfg_value=v["cfg"],
             streaming=True,
@@ -185,6 +188,7 @@ def load():
     except Exception as e:  # no GPU, a wrong voice.json, out of memory: the light voice goes on saying everything
         print(f"bmo voice: expressive voice failed to load ({e})", file=sys.stderr)
         gpu.submit(free)
+        emit({"type": "failed"})
     finally:
         loaded.set()
 
@@ -232,14 +236,14 @@ def stream(job, text):
 
 def main():
     global light
-    gpu.submit(load)
     light = Light(SR)
     threading.Thread(target=reader, daemon=True).start()
+    gpu.submit(load)
     emit({"type": "ready", "sr": SR})
     while (job := jobs.get()) is not None:
         wait_loaded(job, loaded)
         failed = False
-        for text in pieces(job["text"]):
+        for text in [t for s in pieces(job["text"]) for t in textwrap.wrap(s, PIECE, break_on_hyphens=False)]:
             if dropped(job):
                 break
             if voice:

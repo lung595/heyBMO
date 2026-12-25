@@ -26,6 +26,7 @@ test('numbers in French words', () => {
 test('times, units, dates and codes, as one says them', () => {
   for (const [text, said] of [
     ['Il est 14 h 05.', 'Il est quatorze heures cinq.'],
+    ['Étape 2 : 30 secondes.', 'Étape deux : trente secondes.'],
     ['Il est 1 h, puis 9:30 et 21h.', 'Il est une heure, puis neuf heures trente et vingt et une heures.'],
     ['Son à 30 % !', 'Son à trente pour cent !'],
     ['Encore 1 min 30 s.', 'Encore une minute trente secondes.'],
