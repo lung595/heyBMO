@@ -233,6 +233,11 @@ Column {
                         font.pixelSize: M3E.type.bodyLarge.size
                         font.letterSpacing: M3E.type.bodyLarge.tracking
                         focus: true
+                        // the first letter: his voice may have left the memory since the chat opened (Sleep after), and
+                        // takes seconds to load
+                        readonly property bool filled: text !== ""
+                        onFilledChanged: if (filled && composer.client.chatOpen)
+                            composer.client.warm()
                         // typing silences him, but not a song (sending or holding Space stops it); an emptied
                         // field is no longer dictated
                         onTextChanged: {

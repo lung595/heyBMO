@@ -11,7 +11,7 @@ stdout, JSON lines: {"type": "ready", "sr": 48000}
                     {"type": "done", "id": "u3"}  (with "failed": true when the loaded voice could not say a sentence)
 A sentence comes in chunks of about 0.1 s, each sent as the model gives it; more: it goes on from the chunk before. The
 phonemes are the whole sentence's so far, from its start, placed better at each chunk (speech_marks.py's spread).
-It is ready at once: while the voice loads (15 to 30 s, over a minute the first time) a reply waits, and what the voice cannot say (files missing or
+It is ready at once: while the voice loads (10 to 30 s, over a minute the first time) a reply waits, and what the voice cannot say (files missing or
 wrong, out of memory, an error) the light voice says, a child process (speech_shared.py), in English alone: a French
 sentence stays unsaid then.
 
@@ -27,6 +27,7 @@ voice.json, which holds every setting of the voice (CONTRIBUTING.md, "Make a Vox
              ({mood: an instruction}, for clips false); optional
 """
 
+import contextlib
 import ctypes
 import json
 import os
@@ -35,7 +36,9 @@ import sys
 import tempfile
 import textwrap
 import threading
+import time
 from concurrent.futures import ThreadPoolExecutor
+from unittest import mock
 
 ctypes.CDLL(None).prctl(15, b"bmo-voice", 0, 0, 0)  # PR_SET_NAME, first: the process list shows BMO Voice
 # first: it keeps stdout for the protocol
@@ -52,10 +55,6 @@ SR = 48000  # what it sends, the model's own rate
 END_S = 1.5  # silent this long, a sentence is over (its own pauses: 1 s at most): the model may go on, in silence
 PIECE = 500  # letters: a longer sentence is cut between two words, or the model would stop before its end
 XPU = os.environ.get("BMO_VOICE_DEVICE") == "xpu"  # the GPU, as installed (speech.ts gives it)
-# An Arc B390 makes a sentence 1.1x slower than it is said: this share of its length, guessed from its letters (14 a
-# second), is made before it starts, so it has no hole.
-# shortcut: a fixed share, measure it at the load if a slower Intel GPU leaves holes
-AHEAD = 0.15 if XPU else 0
 
 
 # voice.json, checked: a wrong one says what is wrong
@@ -110,8 +109,35 @@ def written(text, exclaim):
     return text if exclaim == "keep" else re.sub(r"!+", lambda _: exclaim, text)
 
 
+# An Arc B390 makes a sentence about as fast as it is said, or a little slower: is there enough of it (made, in s) to
+# start now and have no hole? What is left, guessed from its letters, comes at the pace seen so far (s of work for 1 s of
+# sound); a twentieth more and 0.1 s for what the guess and the pace miss
+def enough(made, letters, pace):
+    left = max(0, 0.8 + letters / 17 - made)
+    return made >= left * (max(pace, 1) - 0.95) + 0.1
+
+
+# voxcpm fills the weights with random numbers, in float32, before it reads them from the file: 8 s of a load. Neither
+# here; the file has every weight but the adapter's, which start at 0
+@contextlib.contextmanager
+def bare():
+    import torch
+
+    def same(t, *_, **__):
+        return t
+
+    was = torch.get_default_dtype()
+    torch.set_default_dtype(torch.bfloat16)
+    try:
+        with mock.patch.multiple(torch.Tensor, uniform_=same, normal_=same):
+            yield
+    finally:
+        torch.set_default_dtype(was)
+
+
 # voxcpm 2.0.3 knows CUDA alone: on Intel's GPU, what its own load does there is done here. The adapter goes into the
-# weights (merge: English and French have the same strength) and the parts that repeat are compiled: 1.4x to 1.1x
+# weights (merge: English and French have the same strength) and the parts that repeat are compiled: 1.4x to 1x. The big
+# ones layer by layer, all alike: compiled once for all, 2 s less of a load
 def intel(m, merge):
     import torch
 
@@ -124,12 +150,8 @@ def intel(m, merge):
     if not any(os.path.isfile(os.path.join(d, "level_zero/ze_api.h")) for d in (f"{SYS}/include", "/usr/include")):
         return
     m._feat_encoder_raw = m.feat_encoder
-    for part, name in (
-        (m.base_lm, "forward_step"),
-        (m.residual_lm, "forward_step"),
-        (m, "feat_encoder"),
-        (m.feat_decoder, "estimator"),
-    ):
+    steps = [(layer, "forward_step") for lm in (m.base_lm, m.residual_lm) for layer in lm.layers]
+    for part, name in (*steps, (m, "feat_encoder"), (m.feat_decoder, "estimator")):
         setattr(part, name, torch.compile(getattr(part, name), fullgraph=True))
 
 
@@ -158,31 +180,39 @@ class Voice:
             voxcpm2.resolve_runtime_device = lambda *a, **k: "xpu"  # it refuses the name, not the GPU
             lora["optimize"] = False
         device = "xpu" if XPU else "cuda"
-        self.m = VoxCPM.from_pretrained("openbmb/VoxCPM2", load_denoiser=False, device=device, **lora).tts_model
+        with bare() if XPU else contextlib.nullcontext():
+            self.m = VoxCPM.from_pretrained("openbmb/VoxCPM2", load_denoiser=False, device=device, **lora).tts_model
         self.strength = 1
         if XPU:
             merge = v["adapter"] and v["en"].get("strength", v["strength"]) == v["strength"]
             intel(self.m, v["strength"] if merge else 0)
             if merge:
                 self.strength = v["strength"]
-        with tempfile.TemporaryDirectory() as tmp:
 
-            def slowed(clip):
-                y, sr = sf.read(os.path.join(VOICE, clip), dtype="float32", always_2d=True)
-                out = os.path.join(tmp, f"{len(os.listdir(tmp))}.wav")
+        def heard(clip, as_, **k):
+            y, sr = sf.read(os.path.join(VOICE, clip), dtype="float32", always_2d=True)
+            with tempfile.TemporaryDirectory() as tmp:
+                out = os.path.join(tmp, "slowed.wav")
                 sf.write(out, soxr.resample(y.mean(1), sr * v["slow"], sr, quality="HQ"), sr, subtype="PCM_16")
-                return out
+                return self.m.build_prompt_cache(**{as_: out}, **k)
 
-            ref = slowed(v["reference"])
-            self.alone = self.m.build_prompt_cache(reference_wav_path=ref)
-            self.moods = {
-                mood: self.m.build_prompt_cache(
-                    prompt_text=m["text"].strip() + " ", prompt_wav_path=slowed(m["clip"]), reference_wav_path=ref
-                )
-                for mood, m in v["moods"].items()
-            }
-        for _ in self.say("Hello there, my friend.", "en", None):  # the first one is slower: paid before it is used
-            pass
+        for m in v["moods"].values():  # one that is no sound fails here, not in the middle of a reply
+            sf.info(os.path.join(VOICE, m["clip"]))
+        self.heard = heard
+        self.alone = heard(v["reference"], "reference_wav_path")
+        self.moods = {}
+        # the first one is slower: paid before it is used
+        for i, _ in enumerate(self.say("Hello there, my friend.", "en", None)):
+            if XPU and i == 3:  # all is compiled by then
+                break
+
+    # what the model goes on from for a mood: its clip after the reference. Made once, about 0.4 s
+    def clip(self, mood):
+        if mood not in self.moods:
+            m = self.v["moods"][mood]
+            made = self.heard(m["clip"], "prompt_wav_path", prompt_text=m["text"].strip() + " ")
+            self.moods[mood] = {**self.alone, **made, "mode": "ref_continuation"}
+        return self.moods[mood]
 
     # -> the sentence's sound at SR, piece by piece: (float32, is it the last one)
     def say(self, text, lang, mood):
@@ -193,7 +223,7 @@ class Voice:
             self.strength = v["strength"]
         text = written(text, v["exclaim"])
         if v.get("clips", True):
-            clip = self.moods.get(mood) or self.moods["neutral"]
+            clip = self.clip(mood if mood in v["moods"] else "neutral")
         else:
             clip, style = self.alone, v.get("styles", {}).get(mood)
             text = f"({style}){text}" if style else text
@@ -215,6 +245,7 @@ class Voice:
 
 light = voice = None
 loaded = threading.Event()  # the load ended: voice is there, or None if it failed
+asked = threading.Event()  # a sentence came
 # the model's own thread: the graphs torch.compile makes on CUDA run only on the thread that made them
 gpu = ThreadPoolExecutor(1)
 
@@ -232,6 +263,12 @@ def load():
         emit({"type": "failed"})
     finally:
         loaded.set()
+    # the other moods' clips, after the voice can speak: a sentence that comes meanwhile goes first, and one whose mood
+    # is not made yet makes it
+    for mood in voice.v["moods"] if voice else ():
+        if asked.is_set():
+            break
+        voice.clip(mood)
 
 
 # the VRAM torch holds for nothing goes back to the others
@@ -257,7 +294,7 @@ def voiced(y):
 def stream(job, text):
     lang = job.get("lang") or "en"
     said, sound = voice.say(text, lang, job.get("mood")), np.zeros(0, np.float32)
-    sent, ahead = 0, len(text) / 14 * AHEAD * SR
+    sent, first = 0, None  # first: when the first piece came, and its length
     try:
         chars = light.phonemes(re.sub(r"\.{2,}|…", ".", text), lang)  # espeak drops an ellipsis, and it is a pause
         over = False
@@ -268,8 +305,11 @@ def stream(job, text):
             sound = np.concatenate([sound, y])
             heard = voiced(sound)
             over = over or any(heard) and not any(heard[-round(END_S * 100) :])
-            if len(sound) < ahead and not over:
-                continue
+            if XPU and not sent and not over:
+                now, made = time.monotonic(), len(sound) / SR
+                first = first or (now, made)
+                if made <= first[1] or not enough(made, len(text), (now - first[0]) / (made - first[1])):
+                    continue
             chunk(job, sound[sent:], spread(chars, heard, over), "expressive", more=sent > 0)
             sent = len(sound)
         return True
@@ -283,11 +323,12 @@ def stream(job, text):
 
 def main():
     global light
-    light = Light(SR)
     threading.Thread(target=reader, daemon=True).start()
-    gpu.submit(load)
     emit({"type": "ready", "sr": SR})
+    gpu.submit(load)
+    light = Light(SR)  # half a second, the load going on meanwhile
     while (job := jobs.get()) is not None:
+        asked.set()
         wait_loaded(job, loaded)
         failed = False
         for text in [t for s in pieces(job["text"]) for t in textwrap.wrap(s, PIECE, break_on_hyphens=False)]:

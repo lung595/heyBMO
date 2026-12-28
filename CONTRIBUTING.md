@@ -262,7 +262,7 @@ noise), each mood's acted the way BMO should sound in it, and `voice.json`:
   say each mood.
 
 The worker reads it at each start (after Sleep after, or when the setting changes). The very first one takes over a
-minute, while torch compiles the model, and the light voice speaks English meanwhile; the next ones about 20 s. If it is wrong,
+minute, while torch compiles the model, and the light voice speaks English meanwhile; the next ones about 20 s (11 on an Arc B390). If it is wrong,
 the light voice speaks English, French stays unsaid, and `~/.local/state/heybmo/daemon.log` says what to correct. `node scripts/perf/voice.ts try voxcpm2` times it
 on 20 sentences and keeps their sound.
 
