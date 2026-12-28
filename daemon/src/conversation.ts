@@ -418,12 +418,11 @@ export class Conversation {
       EXPRESSIVE_VOICES.includes(expressiveVoice as ExpressiveVoice) && expressiveVoice !== this.expressiveVoice;
     if (engine) this.voiceEngine = voiceEngine as VoiceEngine;
     if (ex) this.expressiveVoice = expressiveVoice as ExpressiveVoice;
-    if (engine || ex) {
-      this.speaker.setEngine(this.voiceEngine, this.expressiveVoice);
-      this.broadcast(this.config());
-    }
-    if (isReplyLang(speakLang) && speakLang !== this.speakLang) {
-      this.speakLang = speakLang;
+    const lang = isReplyLang(speakLang) && speakLang !== this.speakLang;
+    if (lang) this.speakLang = speakLang;
+    if (engine || ex || lang) {
+      // in French, VoxCPM2 whatever the expressive voice picked: no other one speaks it
+      this.speaker.setEngine(this.voiceEngine, this.speakLang === 'fr' ? 'voxcpm2' : this.expressiveVoice);
       this.broadcast(this.config());
     }
     if (!['provider', 'model', 'fast', 'chatLang'].some((k) => k in rest)) return;

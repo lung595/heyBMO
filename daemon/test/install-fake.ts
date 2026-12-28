@@ -118,9 +118,11 @@ export async function fake(o: { found?: string[]; hw?: Hardware; data?: string }
       const target = argv[argv.indexOf('--target') + 1] ?? 'whisper-cli';
       await touch(join(argv[2], 'bin', target));
     }
-    if (argv[0].endsWith('/hf')) await mkdir(join(data, 'expressive', 'hf'), { recursive: true });
+    if (argv[0].endsWith('/voxcpm2/venv/bin/hf')) await mkdir(ro.env?.HF_HOME ?? '', { recursive: true });
+    else if (argv[0].endsWith('/hf')) await mkdir(join(data, 'expressive', 'hf'), { recursive: true });
     if (argv[1]?.endsWith('speech-worker.py'))
       return { code: 0, out: '{"type": "chunk", "phonemes": [["b", 0, 0.1]]}' };
+    if (argv[1]?.endsWith('speech-voxcpm2.py')) return { code: 0, out: '{"type": "chunk", "engine": "expressive"}' };
     return { code: 0, out: '' };
   };
   f.inst = new Installer({

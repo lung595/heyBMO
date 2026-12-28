@@ -2,8 +2,8 @@
 // (plan.ts), and the queue that installs, one job at a time: the system packages first, in one pkexec command per
 // batch (the exact command shown before), then BMO's own items into his folder (steps.ts; the local AI's engine
 // through LocalAI). A job can be stopped and resumed (its download is kept), except the root step. Each failure has
-// its kind (auth, lock, pkg, net, sum, build, disk…) for the words and the way out the page shows. BMO never updates
-// anything by himself. Also the first run's answers, "When I plug in", and the chat's offers (once per feature, never
+// its kind (auth, lock, pkg, net, sum, build, disk…) for the words and the way out the page shows. BMO updates
+// nothing by himself but the voice chosen in Settings › Voice, which he also brings by himself (auto). Also the first run's answers, "When I plug in", and the chat's offers (once per feature, never
 // after "Do not ask again"). What lasts goes to install.json in his folder.
 import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
@@ -38,7 +38,7 @@ import {
   sudoLine,
 } from './catalog.ts';
 import type { Power, Probe } from './detect.ts';
-import { packagesOf, plan, things, type View, wants } from './plan.ts';
+import { BATTERY_MB, packagesOf, plan, things, type View, type VoiceChoice, voiceNeeds, wants } from './plan.ts';
 import { du } from './prefill.ts';
 import { bmoLink, type Ctx, paths, STEPS, StepError } from './steps.ts';
 
@@ -130,7 +130,18 @@ export type EngineHooks = {
   bytes: () => Promise<{ engine: number; models: number }>;
 };
 
-type Saved = { mine: string[]; sched: string[]; never: string[]; cpu: boolean; setup: InstallSetup };
+type Saved = {
+  mine: string[];
+  sched: string[];
+  never: string[];
+  cpu: boolean;
+  setup: InstallSetup;
+  // the voices the user removed: never brought back by themselves
+  removed: string[];
+  // each voice's version as installed: an update of heyBMO that wants another one brings it
+  versions: Record<string, string>;
+};
+const VOICES = ['piper', 'piperfr', 'expressive', 'voxcpm2'];
 const SETUP: InstallSetup = {
   state: 'new',
   step: 'hello',
@@ -180,6 +191,7 @@ export class Installer {
   private sysErr: InstallState['sysErr'] = null;
   private lines: string[] = [];
   private offered = new Set<string>();
+  private choice = '';
   private lockRetried = false;
   private retryTimer: ReturnType<typeof setTimeout> | undefined;
   private powerTimer: ReturnType<typeof setInterval> | undefined;
@@ -213,7 +225,7 @@ export class Installer {
     this.run = o.run ?? spawnRunner;
     this.download = o.download ?? fetchFile;
     this.legacyWhisper = o.legacyWhisper ?? join(homedir(), '.local/src/whisper.cpp/build/bin/whisper-cli');
-    this.saved = { mine: [], sched: [], never: [], cpu: false, setup: { ...SETUP } };
+    this.saved = { mine: [], sched: [], never: [], cpu: false, setup: { ...SETUP }, removed: [], versions: {} };
     this.loaded = readFile(this.file, 'utf8').then(
       (s) => {
         const j = JSON.parse(s) as Partial<Saved>;
@@ -259,7 +271,17 @@ export class Installer {
     });
   }
 
+  // a voice installed by an older heyBMO, which wants another version of it now
+  private old(id: string): boolean {
+    const was = this.saved.versions[id];
+    return !!was && was !== ITEM[id].version;
+  }
+
   private present(id: string, pc: Probe): boolean {
+    return !this.old(id) && this.here(id, pc);
+  }
+
+  private here(id: string, pc: Probe): boolean {
     const p = paths(this.data);
     const i = this.item(id, pc);
     switch (id) {
@@ -286,6 +308,14 @@ export class Installer {
         return this.engine.installed();
       case 'searxng':
         return pc.found.has(IMAGE);
+      case 'piperfr':
+        return existsSync(join(p.models, FILES.piperfr[1].name));
+      case 'voxcpm2':
+        return ['venv/bin/python', 'hf'].every((f) => existsSync(join(p.expressive, 'voxcpm2', f)));
+      case 'lzdev':
+        // or kept in the voice's own folder, by hand (CONTRIBUTING.md)
+        if (existsSync(join(p.expressive, 'voxcpm2/sys/include/level_zero/ze_api.h'))) return pc.found.has('g++');
+        break;
       case 'expressive':
         return ['venv/bin/python', 'hf', 'fish/fish.wav', 'cache/hybrid-fish/done'].every((f) =>
           existsSync(join(p.expressive, f)),
@@ -445,6 +475,7 @@ export class Installer {
     if (p.battery === 'low') return refuse('battery');
     if (p.tight) return refuse('disk');
     for (const id of p.ids) this.errs.delete(id);
+    this.saved.removed = this.saved.removed.filter((id) => !p.ids.includes(id));
     if (p.sys.some((id) => this.sysErr?.ids.includes(id))) this.sysErr = null;
     this.saved.sched = this.saved.sched.filter((id) => !p.ids.includes(id));
     const busy = (id: string) => this.job?.ids.includes(id) || this.queue.some((j) => j.ids.includes(id));
@@ -457,6 +488,37 @@ export class Installer {
     } else this.batch = this.finished + 1 + this.queue.length;
     await this.save({});
     this.pump();
+  }
+
+  // The voice chosen in Settings › Voice, brought without a click, and again when an update wants another version of
+  // it: once per choice. It waits for the charger on a low battery, asks on a metered network, and never brings back
+  // what the user removed. The system's own password dialog still shows for a system package
+  async auto(c: VoiceChoice): Promise<void> {
+    const key = [c.voice, c.voiceEngine, c.expressiveVoice, c.speakLang, c.chatLang].join();
+    if (key === this.choice) return;
+    this.choice = key;
+    await this.loaded;
+    if (this.saved.setup.state === 'new') {
+      this.choice = ''; // the first run asks: after it
+      return;
+    }
+    const pc = await this.probe(true); // the battery and the network as they are now
+    // a voice from before versions were kept counts as today's
+    const known = VOICES.filter((id) => !this.saved.versions[id] && this.here(id, pc));
+    if (known.length)
+      await this.save({
+        versions: { ...this.saved.versions, ...Object.fromEntries(known.map((id) => [id, ITEM[id].version ?? ''])) },
+      });
+    const ids = voiceNeeds(c, voiceDevice(pc.hw)).filter((id) => !this.saved.removed.includes(id));
+    const p = plan(ids, this.view(pc));
+    if (!p.ids.length) return;
+    if (p.offline)
+      this.choice = ''; // tried again at the next opening
+    else if (p.battery === 'low') await this.schedule(ids);
+    else if (pc.net.metered && p.dl > BATTERY_MB)
+      this.emit({ type: 'offer', feature: 'voice', name: FEATURES.voice.name, plan: await this.plan(ids) });
+    else await this.start(ids);
+    this.changed(true);
   }
 
   private async pump(): Promise<void> {
@@ -587,11 +649,13 @@ export class Installer {
         job.phase = 'Downloading llama.cpp';
         await this.engine.install(signal, (done, total) => total && progress((100 * done) / total));
       } else await STEPS[id](ctx);
+      if (VOICES.includes(id)) await this.save({ versions: { ...this.saved.versions, [id]: ITEM[id].version ?? '' } });
       this.pcts.delete(id);
       this.errs.delete(id);
       this.sums.delete(id);
       // the Python packages are in the venvs now: uv's cache is not needed any more
-      if (id === 'piper' || id === 'expressive') await rm(join(this.cache, 'uv'), { recursive: true, force: true });
+      if (id === 'piper' || id === 'expressive' || id === 'voxcpm2')
+        await rm(join(this.cache, 'uv'), { recursive: true, force: true });
       // an image is not a file: podman's store is read again
       if (!this.present(id, id === 'searxng' ? await this.probe(true) : pc))
         this.errs.set(id, { kind: 'other', detail: 'It ran, but BMO still does not find it.' });
@@ -650,7 +714,7 @@ export class Installer {
         return gone(dirname(p.uv));
       case 'piper':
         // the expressive voice runs only next to the light one
-        await this.removeUser('expressive');
+        for (const v of ['expressive', 'piperfr', 'voxcpm2']) await this.removeUser(v);
         return gone(dirname(dirname(p.piper)));
       case 'expressive':
         // with the GPU code its worker keeps (speech.ts)
@@ -661,6 +725,13 @@ export class Installer {
         if (!existsSync(join(p.expressive, 'voxcpm2')) || (await lstat(p.expressive)).isSymbolicLink())
           return gone(p.expressive);
         for (const f of await readdir(p.expressive)) if (f !== 'voxcpm2') await gone(join(p.expressive, f));
+        return;
+      case 'piperfr':
+        for (const f of FILES.piperfr) for (const n of [f.name, `${f.name}.part`]) await gone(join(p.models, n));
+        return;
+      case 'voxcpm2':
+        // the user's own voice stays
+        for (const f of ['venv', 'hf', 'hf.part', 'device']) await gone(join(p.expressive, 'voxcpm2', f));
         return;
       case 'whisper':
         return gone(join(this.data, 'whisper'));
@@ -685,6 +756,12 @@ export class Installer {
     }
   }
 
+  private async forget(ids: string[]): Promise<void> {
+    const gone = VOICES.filter((id) => ids.includes(id) || ids.includes('piper'));
+    const versions = Object.fromEntries(Object.entries(this.saved.versions).filter(([id]) => !gone.includes(id)));
+    await this.save({ removed: [...new Set([...this.saved.removed, ...gone])], versions });
+  }
+
   async remove(ids: string[]): Promise<void> {
     const pc = await this.probe(true);
     if (this.job || this.queue.length) return;
@@ -693,6 +770,7 @@ export class Installer {
       const r = this.row(id, pc);
       if (r.remove === 'user') {
         await this.removeUser(id);
+        await this.forget([id]);
         this.pcts.delete(id);
         this.errs.delete(id);
       }
@@ -743,6 +821,7 @@ export class Installer {
   // settings and keys stay, and the system packages
   async removeAll(): Promise<void> {
     this.cancel(true);
+    await this.forget(VOICES);
     for (const id of ['piper', 'expressive', 'whisper', 'wmodel', 'transcribe', 'cmodel', 'uv'])
       await this.removeUser(id);
     await this.engine.removeAll();

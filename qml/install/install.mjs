@@ -80,9 +80,9 @@ export function counts(r, rows, engine) {
         !spare(r, rows, engine)
     );
 }
-// rows that are only there for others: the build tools (whisper.cpp), uv (the voices) and Intel's GPU runtime (the
-// expressive voice, which brings it when asked for: never in Install all on its own)
-const HELPERS = ["build", "uv", "levelzero"];
+// rows that are only there for others: the build tools (whisper.cpp), uv (the voices) and Intel's GPU runtime and
+// headers (the expressive voices, which bring them when asked for: never in Install all on their own)
+const HELPERS = ["build", "uv", "levelzero", "lzdev"];
 // a helper whose items are all there (whisper.cpp built, the voice in its venv): missing, it misses nothing
 function spare(r, rows, engine) {
     return (
@@ -219,7 +219,7 @@ export function summary(st, engine) {
         title: ready === caps.length ? "BMO has everything" : ready + " of " + caps.length + " ready",
         text:
             ready === caps.length
-                ? "Nothing updates by itself: what you install stays as it is."
+                ? "The voice you chose follows heyBMO's updates. The rest stays as you installed it."
                 : left.length
                   ? "Still missing: " +
                     left.map((c) => lack(c.id, c.missing)).join(", ") +

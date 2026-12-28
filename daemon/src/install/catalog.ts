@@ -68,6 +68,35 @@ export const ITEMS: Item[] = [
     big: true,
     version: 'M3',
   },
+  // big: neither is for everybody, so Install all leaves them; choosing French brings them (installer.ts, auto)
+  {
+    id: 'piperfr',
+    cap: 'voice',
+    kind: 'user',
+    name: 'French light voice',
+    mono: 'fr_FR-siwis-medium',
+    use: 'Speaks French on the processor, when the French expressive voice cannot. The SIWIS voice, CC-BY 4.0.',
+    needs: ['piper'],
+    dl: 63,
+    disk: 63,
+    secs: 15,
+    big: true,
+    version: 'siwis medium',
+  },
+  {
+    id: 'voxcpm2',
+    cap: 'voice',
+    kind: 'user',
+    name: 'French expressive voice',
+    mono: 'VoxCPM2',
+    use: 'Speaks French and English with moods, on the graphics card: about 7 GB of its memory while he talks.',
+    needs: ['piper', 'uv'],
+    dl: 8500,
+    disk: 14000,
+    secs: 900,
+    big: true,
+    version: '2.0.3',
+  },
   // what PyTorch's XPU build needs of the system to see an Intel GPU (Level Zero: its loader and Intel's driver);
   // only the expressive voice on an Intel GPU asks for it
   {
@@ -86,6 +115,22 @@ export const ITEMS: Item[] = [
     dl: 4,
     disk: 20,
     secs: 10,
+  },
+  // what torch.compile builds VoxCPM2's Intel code with: without it the voice is slower than speech
+  {
+    id: 'lzdev',
+    cap: 'voice',
+    kind: 'sys',
+    name: 'Intel GPU headers',
+    hidden: true,
+    mono: 'level-zero headers, g++',
+    use: 'Lets the French expressive voice speak without holes on your Intel graphics.',
+    pkgs: ['oneapi-level-zero-devel', 'gcc-c++'],
+    bins: ['g++'],
+    files: ['/usr/include/level_zero/ze_api.h'],
+    dl: 40,
+    disk: 120,
+    secs: 15,
   },
   {
     id: 'build',
@@ -296,6 +341,7 @@ const RENAMES: Record<Exclude<Manager, 'dnf'>, Record<string, string>> = {
   pacman: {
     'gcc-c++': 'gcc',
     'oneapi-level-zero': 'level-zero-loader',
+    'oneapi-level-zero-devel': 'level-zero-headers',
     'intel-level-zero': 'intel-compute-runtime',
     glslc: 'shaderc',
     'vulkan-loader-devel': 'vulkan-headers',
@@ -309,6 +355,7 @@ const RENAMES: Record<Exclude<Manager, 'dnf'>, Record<string, string>> = {
   'apt-get': {
     'gcc-c++': 'g++',
     'oneapi-level-zero': 'libze1',
+    'oneapi-level-zero-devel': 'libze-dev',
     'intel-level-zero': 'libze-intel-gpu1',
     'vulkan-loader-devel': 'libvulkan-dev',
     NetworkManager: 'network-manager',
@@ -322,6 +369,7 @@ const RENAMES: Record<Exclude<Manager, 'dnf'>, Record<string, string>> = {
   zypper: {
     'vulkan-loader-devel': 'vulkan-devel',
     'oneapi-level-zero': '/usr/lib64/libze_loader.so.1',
+    'oneapi-level-zero-devel': '/usr/include/level_zero/ze_api.h',
     'intel-level-zero': '/usr/lib64/libze_intel_gpu.so.1',
     glslc: '/usr/bin/glslc',
     libnotify: '/usr/bin/notify-send',
@@ -416,7 +464,13 @@ export function effective(id: string, hw: Hardware, o: { worker: boolean; whispe
     if (device) i.use = `${i.use} ${VOICE_GPU[device]}`;
     if (device === 'xpu') i.needs = [...(i.needs ?? []), 'levelzero'];
   }
-  if (id === 'levelzero' && voiceDevice(hw) !== 'xpu') i.na = 'Only for an Intel graphics card.';
+  if (id === 'voxcpm2') {
+    const device = voiceDevice(hw);
+    if (device !== 'cuda' && device !== 'xpu')
+      i.na = 'Needs an NVIDIA or Intel graphics card. BMO keeps his light voice.';
+    if (device === 'xpu') i.needs = [...(i.needs ?? []), 'levelzero', 'lzdev'];
+  }
+  if ((id === 'levelzero' || id === 'lzdev') && voiceDevice(hw) !== 'xpu') i.na = 'Only for an Intel graphics card.';
   if (id === 'engine') {
     const [dl, disk] = cuda ? [678, 870] : vulkan ? [96, 210] : [38, 92];
     Object.assign(i, { dl, disk });
@@ -455,10 +509,13 @@ export function effective(id: string, hw: Hardware, o: { worker: boolean; whispe
 export type Pinned = { url: string; sha256: string; mb: number };
 const GH = 'https://github.com';
 const HF = 'https://huggingface.co';
+const SIWIS = `${HF}/rhasspy/piper-voices/resolve/6992629d6fdfcf57cbf19cae34e747a532a390f6/fr/fr_FR/siwis/medium/fr_FR-siwis-medium`;
 export type Files = {
   uv: Record<'x64' | 'arm64', Pinned>;
   model: Record<'large' | 'small', Pinned & { name: string }>;
   vad: Pinned & { name: string };
+  // Piper's French voice and its config, side by side
+  piperfr: (Pinned & { name: string })[];
   // whisper.cpp's official Linux builds for this release, by backend: null while it publishes none (1.8.3 has
   // Windows builds only), and then BMO builds it
   whisper: Record<'vulkan' | 'cpu', Pinned | null>;
@@ -501,6 +558,20 @@ export const FILES: Files = {
     sha256: '29940d98d42b91fbd05ce489f3ecf7c72f0a42f027e4875919a28fb4c04ea2cf',
     mb: 1,
   },
+  piperfr: [
+    {
+      name: 'fr_FR-siwis-medium.onnx.json',
+      url: `${SIWIS}.onnx.json`,
+      sha256: '3b3efdbcdcae930c40d8255527170ec5c87bf05e510b67f53d75fd028df40f43',
+      mb: 1,
+    },
+    {
+      name: 'fr_FR-siwis-medium.onnx',
+      url: `${SIWIS}.onnx`,
+      sha256: 'b1d946fd68d0347155fa59bce0a018924abbef3c1561181db45ca463d83963ef',
+      mb: 63,
+    },
+  ],
   whisper: { vulkan: null, cpu: null },
   whisperGit: { url: `${GH}/ggml-org/whisper.cpp`, tag: 'v1.8.3' },
   transcribeGit: { url: `${GH}/handy-computer/transcribe.cpp`, tag: 'v0.6.0' },

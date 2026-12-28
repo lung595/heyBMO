@@ -39,12 +39,14 @@ from concurrent.futures import ThreadPoolExecutor
 
 ctypes.CDLL(None).prctl(15, b"bmo-voice", 0, 0, 0)  # PR_SET_NAME, first: the process list shows BMO Voice
 # first: it keeps stdout for the protocol
-from speech_shared import HOME, Light, chunk, dropped, emit, jobs, pieces, reader, wait_loaded  # noqa: E402
+from speech_shared import FRENCH, HOME, Light, chunk, dropped, emit, jobs, pieces, reader, wait_loaded  # noqa: E402
 
 import numpy as np  # noqa: E402
 from speech_marks import spread  # noqa: E402
 
-VOICE = os.path.join(HOME, "voxcpm2/voice")
+VOICE = os.path.join(HOME, "voxcpm2/voice")  # the user's own voice, else the one heyBMO ships
+if not os.path.isfile(os.path.join(VOICE, "voice.json")):
+    VOICE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../assets/voice/french")
 SYS = os.path.join(HOME, "voxcpm2/sys")  # Level Zero's headers and loader, when the system has none (speech.ts)
 os.environ["HF_HOME"] = os.path.join(HOME, "voxcpm2/hf")  # whatever the session's: the model is there
 os.environ.setdefault("TOKENIZERS_PARALLELISM", "false")
@@ -297,8 +299,8 @@ def main():
                 if stream(job, text) or dropped(job):
                     continue
                 failed = True
-            if job.get("lang") != "fr":  # no other voice speaks French
-                for pcm, ph in light.say(text):
+            if job.get("lang") != "fr" or FRENCH:
+                for pcm, ph in light.say(text, job.get("lang") or "en"):
                     chunk(job, pcm, ph, "light")
         emit({"type": "done", "id": job["id"], **({"failed": True} if failed else {})})
 

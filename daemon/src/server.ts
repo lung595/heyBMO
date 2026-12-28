@@ -19,6 +19,7 @@ import { tryConnect } from './client.ts';
 import { copyText, pasteText } from './clipboard.ts';
 import { BRAIN_DIR, CACHE_DIR, DATA_DIR, IDLE_MS, SOCKET_PATH, sleepMs, TEMPO_FILE } from './config.ts';
 import { Conversation } from './conversation.ts';
+import { repairDeps } from './deps.ts';
 import { Dictation } from './dictation.ts';
 import { Dictionary } from './dictionary.ts';
 import { refreshGuides, watchPlugins, watchTurnedOn } from './guides.ts';
@@ -68,6 +69,7 @@ export async function serve(): Promise<void> {
   await new Promise<void>((done) => server.listen(SOCKET_PATH, done));
   server.off('error', alreadyRunning);
   console.error(`bmo listening on ${SOCKET_PATH}`);
+  void repairDeps(join(import.meta.dirname, '../..'));
   // quit removes the socket only while it is still this daemon's
   const mine = statSync(SOCKET_PATH).ino;
   try {
@@ -191,6 +193,8 @@ export async function serve(): Promise<void> {
       .offer(feature)
       .then((ev) => ev && broadcast(ev))
       .catch((e) => console.error(`bmo: offer ${feature} failed: ${e?.message}`));
+  const bringVoice = () =>
+    void installer.auto(conversation.config()).catch((e) => console.error(`bmo: his voice: ${e?.message}`));
   const config = () => broadcast(conversation.config());
 
   // Settings › General › Shortcuts: a combo checked goes back to the page that asked, so does a change that failed;
@@ -289,6 +293,7 @@ export async function serve(): Promise<void> {
         if (m.on === true) {
           // the chat's settings first: the voice it loads and the prompt claude starts with are the user's
           conversation.set(m);
+          bringVoice();
           touch();
           chats.add(from);
           conversation.warmVoice();
@@ -307,6 +312,7 @@ export async function serve(): Promise<void> {
       case 'set':
         sleepAfter(m.sleepMin);
         conversation.set(m);
+        bringVoice();
         break;
       case 'clear':
       case 'reset':

@@ -5,7 +5,7 @@
 // and the expressive voice (its venv, Chatterbox's weights, the interjection takes heyBMO ships). Every download is
 // pinned to its sha256 (catalog.ts). The engine of the local AI is local/engine.ts's (installer.ts calls it). Each
 // step runs again from where it stopped: a download resumes its .part, a venv or a clone already there is kept.
-import { cp, lstat, mkdir, readdir, rm, symlink, writeFile } from 'node:fs/promises';
+import { cp, lstat, mkdir, readdir, rename, rm, symlink, writeFile } from 'node:fs/promises';
 import { arch, homedir } from 'node:os';
 import { join } from 'node:path';
 import type { InstallErrorKind, VoiceDevice } from '../../../shared/protocol.ts';
@@ -13,7 +13,7 @@ import { unpack } from '../local/engine.ts';
 import { type Hardware, voiceDevice } from '../local/hardware.ts';
 import { IMAGE } from '../searxng.ts';
 import { FILES, type Pinned } from './catalog.ts';
-import { cudaEnv, neoEnv, prefill } from './prefill.ts';
+import { cudaEnv, neoEnv, prefill, sysEnv } from './prefill.ts';
 
 export type Ctx = {
   data: string;
@@ -79,6 +79,56 @@ async function piper(c: Ctx): Promise<void> {
     input: '{"type":"say","id":"check","text":"Beemo can talk."}\n',
   });
   if (!out.includes('"phonemes": [["')) throw new Error('Piper installed, but the voice check failed');
+}
+
+async function piperfr(c: Ctx): Promise<void> {
+  const dir = join(c.data, 'models');
+  c.progress(0, 'Downloading his French');
+  // the model last: it is what says the voice is there
+  const [config, model] = FILES.piperfr;
+  await c.download(config, join(dir, config.name), [0, 2]);
+  await c.download(model, join(dir, model.name), [2, 100]);
+}
+
+// VoxCPM2, in a venv of its own; the voice it speaks with is the user's (voxcpm2/voice) or the one heyBMO ships
+async function voxcpm2(c: Ctx): Promise<void> {
+  const home = join(c.data, 'expressive', 'voxcpm2');
+  const py = join(home, 'venv', 'bin', 'python');
+  const device = voiceDevice(c.hw) || 'cuda'; // the catalog offers it only with one (Effective.na)
+  const torch = TORCH[device];
+  // the weights take their name once whole: their folder says the voice is there (speech.ts)
+  const [hf, part] = [join(home, 'hf'), join(home, 'hf.part')];
+  const env = { ...uvEnv(c), HF_HOME: part };
+  await mkdir(home, { recursive: true });
+  c.progress(2, 'Getting Python 3.12');
+  await c.run([c.uv, 'venv', '--python', '3.12', '--allow-existing', join(home, 'venv')], { env });
+  c.progress(4, 'Installing PyTorch and VoxCPM2 (the big part)');
+  const pip = [c.uv, 'pip', 'install', '--python', py, '--index-strategy', 'unsafe-best-match'];
+  await c.run([...pip, '--extra-index-url', torch.index, 'voxcpm==2.0.3', ...torch.pins], { env });
+  await writeFile(join(home, 'device'), device);
+  const have = await readdir(hf).then(
+    () => true,
+    () => false,
+  );
+  if (!have) {
+    c.progress(50, 'Downloading his voice’s weights');
+    await c.run([join(home, 'venv', 'bin', 'hf'), 'download', 'openbmb/VoxCPM2'], { env });
+    await rename(part, hf);
+  }
+  // a line made and never played: the voice checked, and the GPU's code compiled now rather than at his first words
+  c.progress(85, 'Preparing his voice for your graphics card');
+  const gpu = device === 'xpu' ? { ...neoEnv(join(c.cache, 'neo')), ...sysEnv(home) } : cudaEnv(join(c.cache, 'cuda'));
+  const out = await c.run([py, join(c.root, 'daemon', 'src', 'speech-voxcpm2.py')], {
+    env: {
+      ...gpu,
+      BMO_EXPRESSIVE: join(c.data, 'expressive'),
+      BMO_PIPER: paths(c.data).piper,
+      BMO_VOICE_DEVICE: device,
+      BMO_VOICE_LOAD_WAIT_S: '1200',
+    },
+    input: '{"type":"say","id":"check","text":"Bimo parle français.","lang":"fr"}\n',
+  });
+  if (!out.includes('"engine": "expressive"')) throw new Error('VoxCPM2 installed, but the voice check failed');
 }
 
 async function whisper(c: Ctx): Promise<void> {
@@ -309,6 +359,8 @@ async function searxng(c: Ctx): Promise<void> {
 export const STEPS: Record<string, (c: Ctx) => Promise<void>> = {
   uv,
   piper,
+  piperfr,
+  voxcpm2,
   whisper,
   wmodel,
   transcribe,

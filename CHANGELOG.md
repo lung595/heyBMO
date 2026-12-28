@@ -7,6 +7,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- **BMO's French voice, with nothing to set up**: choose Français in Settings › Voice › Spoken language and BMO brings what it needs by himself: VoxCPM2 and his French voice on an NVIDIA card (on Intel graphics with the Expressive engine), about 8.5 GB, and a light French voice for everywhere else, so he is no longer silent in French without the graphics card. An expressive voice picked in English comes by itself too. It waits for the charger on a low battery, asks on a metered network, and never brings back a voice you removed. Big up to Julie Basecqz, the French voice of BMO, and to Niki Yang, his original voice.
+- **Updates put themselves right**: when an update changes the packages BMO runs on, or they are missing, he installs them as he starts, and a voice that needs a newer version is brought up to date.
 - **The VoxCPM2 voice, French included, on Intel graphics**: a voice cloned with VoxCPM2 now runs on an Intel GPU too (measured on an Arc B390), its folder still made by hand (CONTRIBUTING.md, "Make a VoxCPM2 voice"). His first words come in about half a second to a second.
 
 ## 0.12.0 - 2026-12-25

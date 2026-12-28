@@ -6,7 +6,7 @@
 // waits for BMO to be idle (Prefill, server.ts).
 import type { ChildProcess } from 'node:child_process';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { lstat, mkdir, readdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { VoiceDevice, VoiceEngine, VoiceMode } from '../../../shared/protocol.ts';
@@ -30,6 +30,19 @@ export const cudaEnv = (dir = CUDA_DIR) => ({ CUDA_CACHE_PATH: dir, CUDA_CACHE_M
 export function neoEnv(dir = join(CACHE_DIR, 'neo')) {
   mkdirSync(dir, { recursive: true });
   return { NEO_CACHE_PERSISTENT: '1', NEO_CACHE_DIR: dir, NEO_CACHE_MAX_SIZE: String(2 ** 32) };
+}
+
+// What torch.compile builds Intel's code against (Level Zero's headers and loader), from the voice's own folder where
+// the system has none
+export function sysEnv(home: string): Record<string, string> {
+  const sys = join(home, 'sys');
+  if (!existsSync(sys)) return {};
+  const add = (name: string, dir: string) => [join(sys, dir), process.env[name]].filter(Boolean).join(':');
+  return {
+    CPATH: add('CPATH', 'include'),
+    LIBRARY_PATH: add('LIBRARY_PATH', 'lib64'),
+    LD_LIBRARY_PATH: add('LD_LIBRARY_PATH', 'lib64'),
+  };
 }
 
 // the NVIDIA driver's version ("620.85.02"), '' without one

@@ -23,7 +23,7 @@ import {
 } from '../src/install/catalog.ts';
 import { found, net, osName, power, probe } from '../src/install/detect.ts';
 import { type Runner, stepError, sysError } from '../src/install/installer.ts';
-import { closure, plan, things, type View } from '../src/install/plan.ts';
+import { closure, plan, things, type View, type VoiceChoice, voiceNeeds } from '../src/install/plan.ts';
 import { CHATTERBOX_FILES, NANO_FILES, shipTakes } from '../src/install/steps.ts';
 import { type Hardware, voiceDevice } from '../src/local/hardware.ts';
 import { IMAGE } from '../src/searxng.ts';
@@ -755,6 +755,100 @@ test("the expressive voice on Intel graphics: torch's XPU build, and no CUDA cac
   assert.ok(!existsSync(join(f.data, 'cache', 'cuda')));
 });
 
+// ── The voice chosen, brought by itself ──
+
+const FR: VoiceChoice = {
+  voice: 'always',
+  voiceEngine: 'auto',
+  expressiveVoice: 'hybrid-fish',
+  speakLang: 'fr',
+  chatLang: 'fr',
+};
+
+test('what a chosen voice needs: French by the GPU, an expressive one when asked, nothing by default', () => {
+  assert.deepEqual(voiceNeeds(FR, 'cuda'), ['piper', 'piperfr', 'voxcpm2']);
+  assert.deepEqual(voiceNeeds(FR, 'xpu'), ['piper', 'piperfr'], 'Auto is light there');
+  assert.deepEqual(voiceNeeds({ ...FR, voiceEngine: 'expressive' }, 'xpu'), ['piper', 'piperfr', 'voxcpm2']);
+  assert.deepEqual(voiceNeeds({ ...FR, voiceEngine: 'light' }, 'cuda'), ['piper', 'piperfr']);
+  assert.deepEqual(voiceNeeds({ ...FR, speakLang: 'auto' }, 'cuda'), ['piper', 'piperfr']);
+  const en: VoiceChoice = { ...FR, speakLang: 'en' };
+  assert.deepEqual(voiceNeeds(en, 'cuda'), []);
+  assert.deepEqual(voiceNeeds({ ...en, voiceEngine: 'expressive' }, 'cuda'), ['piper', 'expressive']);
+  assert.deepEqual(voiceNeeds({ ...FR, voice: 'off' }, 'cuda'), []);
+});
+
+const chosen = async (o: Parameters<typeof fake>[0] = {}) => {
+  const f = await fake(o);
+  await f.inst.handle({ action: 'setup', setup: { state: 'done' } });
+  return f;
+};
+
+test('French chosen: its voices install without a click, once, and one removed stays out', async () => {
+  const f = await fake();
+  await f.inst.auto(FR);
+  assert.equal(f.ran.length, 0, 'the first run asks first');
+  await f.inst.handle({ action: 'setup', setup: { state: 'done' } });
+  await f.inst.auto(FR);
+  let s = await settle(f);
+  for (const id of ['piper', 'piperfr', 'voxcpm2']) assert.equal(row(s, id).status, 'ok', id);
+  assert.equal(row(s, 'expressive').status, 'missing');
+  const pip = f.ran.find((a) => a.includes('voxcpm==2.0.3'));
+  assert.ok(pip?.includes('torch==2.11.0+cu128'));
+  assert.ok(existsSync(join(f.data, 'expressive', 'voxcpm2', 'hf')), 'the weights take their name once whole');
+  assert.ok(!existsSync(join(f.data, 'expressive', 'voxcpm2', 'hf.part')));
+  await f.inst.remove(['voxcpm2']);
+  const g = await fake({ data: f.data });
+  await g.inst.auto(FR);
+  s = await settle(g);
+  assert.equal(row(s, 'voxcpm2').status, 'missing');
+  assert.equal(g.ran.length, 0);
+  // asked for again, it is his again
+  await g.inst.start(['voxcpm2']);
+  assert.equal(row(await settle(g), 'voxcpm2').status, 'ok');
+});
+
+test('on Intel, VoxCPM2 brings the GPU runtime and its headers, in one root command', async () => {
+  const f = await chosen({ hw: INTEL });
+  await f.inst.auto({ ...FR, voiceEngine: 'expressive' });
+  assert.equal(row(await settle(f), 'voxcpm2').status, 'ok');
+  assert.deepEqual(roots(f), [
+    'pkexec dnf install -y oneapi-level-zero intel-level-zero oneapi-level-zero-devel gcc-c++',
+  ]);
+  assert.equal(await readFile(join(f.data, 'expressive', 'voxcpm2', 'device'), 'utf8'), 'xpu');
+});
+
+test('a chosen voice waits for the charger on a low battery, and for the network', async () => {
+  const f = await chosen();
+  f.pc.power = { battery: 12, onBattery: true };
+  await f.inst.auto(FR);
+  assert.deepEqual((await f.inst.state()).sched, ['piper', 'piperfr', 'voxcpm2']);
+  assert.equal(f.ran.length, 0);
+  f.inst.close();
+  const g = await chosen();
+  g.pc.online = false;
+  await g.inst.auto(FR);
+  assert.equal(g.ran.length, 0);
+  g.pc.online = true;
+  await g.inst.handle({ action: 'check' });
+  await g.inst.auto(FR);
+  assert.equal(row(await settle(g), 'voxcpm2').status, 'ok');
+});
+
+test('an update that wants another version of the voice installs it again', async () => {
+  const f = await chosen();
+  await f.inst.auto(FR);
+  await settle(f);
+  const file = join(f.data, 'install.json');
+  const saved = JSON.parse(await readFile(file, 'utf8'));
+  assert.equal(saved.versions.voxcpm2, '2.0.3');
+  await writeFile(file, JSON.stringify({ ...saved, versions: { ...saved.versions, voxcpm2: '1.0' } }));
+  const g = await fake({ data: f.data });
+  await g.inst.auto(FR);
+  assert.equal(row(await settle(g), 'voxcpm2').status, 'ok');
+  assert.ok(g.ran.some((a) => a.includes('voxcpm==2.0.3')));
+  assert.ok(!g.ran.some((a) => a.some((x) => x.startsWith('piper-tts'))), 'the others are left alone');
+});
+
 test('the shipped takes: six of each interjection (the openers four or more), under their own license', async () => {
   const dir = join(ROOT, 'assets', 'voice', 'expressive');
   const takes = (await readdir(join(dir, 'hybrid-fish'))).filter((t) => t.endsWith('.wav'));
@@ -829,8 +923,8 @@ test('in the daemon: Space without whisper.cpp offers dictation, once; a plan go
     assert.equal(p.plan.cmd, '');
     c.send({ type: 'install', action: 'status' });
     const s = await c.next('install');
-    // all but Intel's GPU runtime, listed only on a PC with an Intel GPU
-    assert.ok(s.install.rows.length >= ITEMS.length - 1);
+    // all but Intel's GPU packages, listed only on a PC with an Intel GPU
+    assert.ok(s.install.rows.length >= ITEMS.length - 2);
     assert.equal(c.evs.filter((e) => e.type === 'offer').length, 1);
     c.end();
   } finally {

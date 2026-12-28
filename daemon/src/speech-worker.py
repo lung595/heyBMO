@@ -1,4 +1,5 @@
-"""BMO's voice: Piper with assets/voice/bmo.onnx, kept warm by the daemon (speech.ts) as long as it runs.
+"""BMO's voice: Piper with assets/voice/bmo.onnx, kept warm by the daemon (speech.ts) as long as it runs. A sentence
+with "lang": "fr" is said by a French voice instead (BMO_VOICE_MODEL_FR), loaded at the first one.
 
 stdin, JSON lines:  {"type": "say", "id": "r3", "text": "...", "mood": "happy"}  |  {"type": "cancel"}
                     {"type": "phonemes", "id": "p1", "text": "...", "lang": "fr"}  (the expressive voice asks: no
@@ -50,6 +51,20 @@ voice = PiperVoice.load(MODEL, include_alignments=True)
 onnxruntime.SessionOptions = _options
 SR = voice.config.sample_rate
 lock = threading.Lock()
+
+
+french = None
+
+
+def speaker(lang):
+    global french
+    if lang != "fr":
+        return voice
+    if not french:
+        onnxruntime.SessionOptions = _four_threads
+        french = PiperVoice.load(os.environ["BMO_VOICE_MODEL_FR"], include_alignments=True)
+        onnxruntime.SessionOptions = _options
+    return french
 
 
 def emit(obj):
@@ -118,7 +133,7 @@ while True:
     if job["type"] == "phonemes":
         emit({"type": "phonemes", "id": job["id"], "phonemes": phonemes(job["text"], job.get("lang"))})
         continue
-    for ch in voice.synthesize(job["text"], CONFIG, include_alignments=True):
+    for ch in speaker(job.get("lang")).synthesize(job["text"], CONFIG, include_alignments=True):
         if job["gen"] != generation:
             break
         pcm, al = trimmed(ch.audio_int16_bytes, [[pa.phoneme, pa.num_samples] for pa in ch.phoneme_alignments or []])

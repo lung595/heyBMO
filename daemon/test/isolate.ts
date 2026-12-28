@@ -39,6 +39,8 @@ process.env.BMO_CATALOGUE_URL ??= 'http://127.0.0.1:9/none';
 // nor the real DMS, its plugins or its source for the PC guides (guides.test.ts and the end-to-end test give theirs)
 process.env.BMO_GUIDES ??= 'off';
 process.env.DMS_SHELL_DIR ??= join(root, 'no-dms');
+// nor npm (deps.test.ts gives its own)
+process.env.BMO_DEPS ??= 'off';
 // nor his terminal frames drawn ahead by a daemon a test starts (term/preload.ts)
 process.env.BMO_FRAMES ??= 'off';
 // nor the user's media lowered while a test's BMO speaks (duck.ts)

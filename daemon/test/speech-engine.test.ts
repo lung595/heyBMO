@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import type { ExpressiveVoice, ServerEvent } from '../../shared/protocol.ts';
 import { loadSong } from '../src/sing.ts';
@@ -68,6 +68,7 @@ const {
   freeMbOn,
   expressiveEnv,
   machine,
+  MODEL_FR,
 } = await import('../src/speech.ts');
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -380,9 +381,7 @@ test('VoxCPM2: its folder missing, or too little free memory, and the light voic
   await mkdir(join(VOX, 'voice'));
   await writeFile(join(VOX, 'venv/bin/python'), STREAM);
   await chmod(join(VOX, 'venv/bin/python'), 0o755);
-  assert.equal(machine('voxcpm2').installed, false, 'no voice.json');
-  await writeFile(join(VOX, 'voice/voice.json'), '{}');
-  assert.equal(machine('voxcpm2').installed, true);
+  assert.equal(machine('voxcpm2').installed, true, 'no voice of the user: the shipped one');
   let m = desk({ installed: false });
   const evs: ServerEvent[] = [];
   const s = new Speaker((e) => evs.push(e), { machine: () => m });
@@ -505,6 +504,27 @@ test('French with no VoxCPM2: not a sound nor a mouth, whatever is missing, and 
     } finally {
       s.close();
     }
+  }
+});
+
+test("French with the light voice's French model: it says it when VoxCPM2 cannot", async () => {
+  await mkdir(dirname(MODEL_FR), { recursive: true });
+  await writeFile(MODEL_FR, '');
+  const evs: ServerEvent[] = [];
+  const s = new Speaker((e) => evs.push(e), { machine: () => desk({ saving: true }) });
+  try {
+    s.setEngine('expressive', 'voxcpm2');
+    const mark = (await lines('worker.log')).length;
+    const id = s.begin('reply');
+    assert.ok(s.says('fr'));
+    s.add(id, FR, undefined, 'fr');
+    s.end(id);
+    await until(quiet(evs));
+    assert.equal((await since(mark)).length, 1);
+    assert.ok(evs.some((e) => e.type === 'mouth'));
+  } finally {
+    s.close();
+    await rm(MODEL_FR);
   }
 });
 

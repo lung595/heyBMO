@@ -207,8 +207,9 @@ caveman and ponytail (`BORROWED`, `shared/skills.ts`) never reach BMO.
 
 Settings › Expressive voice › VoxCPM2 speaks English and French (Settings › Spoken language) with a voice cloned from
 clips you give it, on an NVIDIA card with 7.5 GB of memory free, or an Intel GPU (below). **A voice cloned from a real person needs that person's consent**, and its
-clips, their texts and an adapter trained on them stay on your PC: never in this repo, an issue or a pull request.
-There is no installer: make the folder by hand (about 15 GB). torch is pinned: VoxCPM 2.0.3 does not load with 2.16.
+clips, their texts and an adapter trained on them stay on your PC: never in this repo, an issue or a pull request (the
+French voice heyBMO ships, `assets/voice/french`, is there with its actor's agreement).
+BMO installs VoxCPM2 when French is chosen; a `voice/voice.json` of your own there wins over the shipped voice. By hand (about 15 GB): torch is pinned: VoxCPM 2.0.3 does not load with 2.16.
 
 ```sh
 mkdir -p ~/.local/share/heybmo/expressive/voxcpm2/voice && cd ~/.local/share/heybmo/expressive/voxcpm2

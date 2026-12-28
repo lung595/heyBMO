@@ -2,7 +2,7 @@
 // the system packages in one pkexec command (or the line to copy on an atomic or unknown system), the totals, and
 // whether BMO asks first (root, more than 2 GB, a heavy batch on battery or a metered network, or asked for) or must
 // not start (under 20 % of battery). Pure: install.test.ts checks every rule.
-import type { InstallPlan, InstallStatus, InstallThing } from '../../../shared/protocol.ts';
+import type { InstallPlan, InstallStatus, InstallThing, ServerEvent, VoiceDevice } from '../../../shared/protocol.ts';
 import { copyLine, type Effective, ITEMS, installArgv, type Manager, nameFor } from './catalog.ts';
 
 // Above this, a batch always shows its plan first
@@ -26,6 +26,11 @@ export type View = {
   freeMB: number;
 };
 
+export type VoiceChoice = Pick<
+  Extract<ServerEvent, { type: 'config' }>,
+  'voice' | 'voiceEngine' | 'expressiveVoice' | 'speakLang' | 'chatLang'
+>;
+
 const WANTS: InstallStatus[] = ['missing', 'failed', 'paused', 'sched'];
 export const wants = (s: InstallStatus) => WANTS.includes(s);
 
@@ -47,6 +52,20 @@ export const packagesOf = (ids: string[], mgr: Manager | 'rpm-ostree' | '', v: V
     for (const p of v.item(id).pkgs ?? []) if (!out.includes(nameFor(mgr, p))) out.push(nameFor(mgr, p));
   return out;
 };
+
+// What the voice chosen in Settings › Voice needs, installed without asking (installer.ts, auto): French, or an
+// expressive voice asked for. The default English light voice stays the first run's question
+export function voiceNeeds(c: VoiceChoice, device: VoiceDevice | ''): string[] {
+  const french = c.speakLang === 'fr' || (c.speakLang === 'auto' && c.chatLang === 'fr');
+  const expressive = c.voiceEngine === 'expressive';
+  if (c.voice === 'off' || !(french || expressive)) return [];
+  // Auto takes the expressive voice on NVIDIA only (speech.ts, AUTO_ON); VoxCPM2 alone has French
+  const voxcpm2 =
+    c.speakLang === 'fr'
+      ? expressive || (c.voiceEngine === 'auto' && device === 'cuda')
+      : expressive && c.expressiveVoice === 'voxcpm2';
+  return ['piper', ...(french ? ['piperfr'] : []), ...(voxcpm2 ? ['voxcpm2'] : expressive ? ['expressive'] : [])];
+}
 
 export function plan(ids: string[], v: View, force = false): InstallPlan {
   const all = closure(ids, v);
@@ -90,6 +109,8 @@ const THINGS: { id: string; name: string; ids?: string[]; cap?: string; big?: bo
   { id: 'engine', name: 'Local AI engine', ids: ['engine'] },
   { id: 'core', name: 'Basics', cap: 'core' },
   { id: 'expressive', name: 'Expressive voice', ids: ['expressive'], big: true },
+  { id: 'piperfr', name: 'French light voice', ids: ['piperfr'], big: true },
+  { id: 'voxcpm2', name: 'French expressive voice', ids: ['voxcpm2'], big: true },
 ];
 export function things(ids: string[], v: View): InstallThing[] {
   const asked = closure(ids, v);

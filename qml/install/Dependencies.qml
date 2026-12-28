@@ -449,7 +449,7 @@ Column {
             }
             M3Text {
                 width: parent.width
-                text: "Nothing updates by itself. Each download is checked against its published fingerprint (sha256) before it is used. System packages follow your system's updates. If you delete heyBMO's folder, BMO removes his downloads by himself."
+                text: "Only the voice you chose updates by itself. Each download is checked against its published fingerprint (sha256) before it is used. System packages follow your system's updates. If you delete heyBMO's folder, BMO removes his downloads by himself."
                 role: M3E.type.bodySmall
                 color: M3E.color.onSurfaceVariant
                 wrapMode: Text.Wrap

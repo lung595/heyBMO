@@ -105,6 +105,10 @@ def pieces(text):
     return out
 
 
+# the light voice has French too, once its model is installed (speech.ts gives its path)
+FRENCH = os.path.isfile(os.environ.get("BMO_VOICE_MODEL_FR", ""))
+
+
 # The light voice, a child process, for what the expressive one cannot say; its sound comes back at rate sr
 class Light:
     def __init__(self, sr):
@@ -133,11 +137,11 @@ class Light:
             return []
 
     # -> [(float32 sound at the worker's rate, Piper's phonemes)], one per sentence
-    def say(self, text):
+    def say(self, text, lang="en"):
         with self.lock:
             self.n += 1
             jid = f"l{self.n}"
-            self.p.stdin.write(json.dumps({"type": "say", "id": jid, "text": text}) + "\n")
+            self.p.stdin.write(json.dumps({"type": "say", "id": jid, "text": text, "lang": lang}) + "\n")
             self.p.stdin.flush()
             out = []
             for line in self.p.stdout:

@@ -4,8 +4,8 @@
 // face goes back to rest. The workers speak the same protocol: Piper (speech-worker.py, light) and the expressive
 // voice (speech-expressive.py, Chatterbox; speech-voxcpm2.py, VoxCPM2), picked by Settings › Voice engine and the PC
 // each time one starts. A worker loads on use and is unloaded after 10 minutes without a word, which frees the
-// expressive one's VRAM. Each sentence carries its language: VoxCPM2 alone speaks French, so a French one stays unsaid
-// (its text is on the screen) whenever another worker runs.
+// expressive one's VRAM. Each sentence carries its language: French is VoxCPM2's, else the light voice's French model's;
+// with neither, a French one stays unsaid (its text is on the screen).
 import { type ChildProcessByStdio, spawn } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -15,7 +15,7 @@ import type { ExpressiveVoice, ServerEvent, VoiceDevice, VoiceEngine } from '../
 import { DATA_DIR, sleepMs } from './config.ts';
 import { duck } from './duck.ts';
 import { LOW_BATTERY } from './install/plan.ts';
-import { cudaEnv, gpuNow, neoEnv } from './install/prefill.ts';
+import { cudaEnv, gpuNow, neoEnv, sysEnv } from './install/prefill.ts';
 import { measure } from './latency.ts';
 import { clearLang, Sentences, type SpokenLang, type SpokenMood, speakable } from './say-block.ts';
 import { type Song, singEvent, sungShapes } from './sing.ts';
@@ -25,6 +25,10 @@ import { envelope, type Phoneme, visemes } from './visemes.ts';
 export const PIPER = process.env.BMO_PIPER || join(DATA_DIR, 'piper/bin/python');
 const WORKER = join(import.meta.dirname, 'speech-worker.py');
 const MODEL = process.env.BMO_VOICE_MODEL || join(import.meta.dirname, '../../assets/voice/bmo.onnx');
+// The light voice's French, its own model (install/steps.ts, piperfr)
+export const MODEL_FR = process.env.BMO_VOICE_MODEL_FR || join(DATA_DIR, 'models/fr_FR-siwis-medium.onnx');
+// VoxCPM2's voice when the user has none of his own in voxcpm2/voice
+const SHIPPED = join(import.meta.dirname, '../../assets/voice/french/voice.json');
 // The expressive voice's venv, weights and voice prompt (venv/, hf/, ref.wav, rvc/), big: symlinks into the voice
 // lab for now, an installer later
 export const EXPRESSIVE = process.env.BMO_EXPRESSIVE || join(DATA_DIR, 'expressive');
@@ -231,7 +235,7 @@ const FILES: Record<ExpressiveVoice, [string[], string[]]> = {
   m3: [['venv/bin/python', 'hf', 'ref.wav'], []],
   fish: [['venv/bin/python', 'hf', ...FISH], []],
   fast: [['venv/bin/python', 'hf/hub/models--ResembleAI--chatterbox-nano', 'fish/fish.wav'], FISH],
-  voxcpm2: [['voxcpm2/venv/bin/python', 'voxcpm2/hf', 'voxcpm2/voice/voice.json'], []],
+  voxcpm2: [['voxcpm2/venv/bin/python', 'voxcpm2/hf'], []],
 };
 const has = (fs: string[]) => fs.every((f) => existsSync(join(EXPRESSIVE, f)));
 
@@ -240,7 +244,10 @@ export function machine(voice: ExpressiveVoice = 'hybrid-fish'): Machine {
   const device = voiceDeviceNow(homeOf(voice));
   return {
     // the fast voice replays the Fish hybrid's takes
-    installed: has(run) && (has([`cache/${voice === 'fast' ? 'hybrid-fish' : voice}/done`]) || has(make)),
+    installed:
+      has(run) &&
+      (voice !== 'voxcpm2' || has(['voxcpm2/voice/voice.json']) || existsSync(SHIPPED)) &&
+      (has([`cache/${voice === 'fast' ? 'hybrid-fish' : voice}/done`]) || has(make)),
     device,
     battery: onBattery(),
     saving: savingPower(),
@@ -256,24 +263,15 @@ export function expressiveEnv(
   voice: ExpressiveVoice,
   device = voiceDeviceNow(homeOf(voice)) || 'cuda',
 ): NodeJS.ProcessEnv {
-  // what torch.compile builds Intel's code against, kept in the voice's folder where the system lacks it
-  const sys = join(homeOf(voice), 'sys');
-  const add = (name: string, dir: string) => [dir, process.env[name]].filter(Boolean).join(':');
   return {
     ...process.env,
     BMO_EXPRESSIVE: EXPRESSIVE,
     BMO_VOICE_EXPRESSIVE: voice,
     BMO_PIPER: PIPER,
     BMO_VOICE_MODEL: MODEL,
+    BMO_VOICE_MODEL_FR: MODEL_FR,
     BMO_VOICE_DEVICE: device,
-    ...(device === 'cuda' ? cudaEnv() : device === 'xpu' ? neoEnv() : {}),
-    ...(device === 'xpu' && existsSync(sys)
-      ? {
-          CPATH: add('CPATH', join(sys, 'include')),
-          LIBRARY_PATH: add('LIBRARY_PATH', join(sys, 'lib64')),
-          LD_LIBRARY_PATH: add('LD_LIBRARY_PATH', join(sys, 'lib64')),
-        }
-      : {}),
+    ...(device === 'cuda' ? cudaEnv() : device === 'xpu' ? { ...neoEnv(), ...sysEnv(homeOf(voice)) } : {}),
   };
 }
 
@@ -398,10 +396,10 @@ export class Speaker {
     return [engine, this.voice];
   }
 
-  // whether the voice speaks this language: VoxCPM2 alone speaks French
+  // whether the voice speaks this language: French needs VoxCPM2, or the light voice's French model
   says(lang: SpokenLang): boolean {
     if (!this.worker) this.warm();
-    return lang === 'en' || this.french;
+    return lang === 'en' || this.french || (this.engine === 'light' && existsSync(MODEL_FR));
   }
 
   // a new utterance, after the one speaking is stopped; its id for add() and end()
@@ -505,7 +503,7 @@ export class Speaker {
             stdio: ['pipe', 'pipe', 'inherit'],
           })
         : spawn(PIPER, [WORKER], {
-            env: { ...process.env, BMO_VOICE_MODEL: MODEL },
+            env: { ...process.env, BMO_VOICE_MODEL: MODEL, BMO_VOICE_MODEL_FR: MODEL_FR },
             stdio: ['pipe', 'pipe', 'inherit'],
           });
     this.worker = w;
@@ -527,7 +525,7 @@ export class Speaker {
         this.start('light');
         const u = this.now;
         const waited = this.early.length;
-        this.early = this.early.filter((m) => m.lang !== 'fr');
+        this.early = this.early.filter((m) => this.says(m.lang));
         if (!u) return;
         u.waiting -= waited - this.early.length;
         this.finishIfDone(u);
