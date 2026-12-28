@@ -1,0 +1,9 @@
+BMO's French voice for heyBMO: a LoRA adapter for VoxCPM2 (openbmb/VoxCPM2, Apache-2.0) and the clips it goes on from.
+
+The voice is Julie Basecqz's, who plays BMO in the French version of Adventure Time. It is cloned and shared here with
+the agreement of Julie Basecqz, as given to heyBMO's author. It is NOT under the MIT license of this repository: it is
+for speaking with heyBMO only. Do not extract it, reuse it elsewhere, or make it say something in Julie Basecqz's name.
+
+The clips are short extracts of the French version of Adventure Time, (c) Cartoon Network and Warner Bros. Discovery.
+heyBMO is a non-commercial fan project, not affiliated with, endorsed by or sponsored by them. To have the voice or a
+clip removed, open an issue on the repository.

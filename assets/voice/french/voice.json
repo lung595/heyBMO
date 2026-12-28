@@ -1,0 +1,42 @@
+{
+  "reference": "reference.wav",
+  "moods": {
+    "excited": {
+      "clip": "excited.wav",
+      "text": "Non, moi, je trouve qu'il a plutôt une tête de Ricky. Tu es mignon tout plein!"
+    },
+    "happy": {
+      "clip": "happy.wav",
+      "text": "Tu es mignon tout plein! Non, moi, je trouve qu'il a plutôt une tête de Ricky."
+    },
+    "neutral": {
+      "clip": "neutral.wav",
+      "text": "Je donnerai tout pour passer rien qu'une journée de l'autre côté du miroir."
+    },
+    "proud": {
+      "clip": "proud.wav",
+      "text": "Alors toi, tu es le roi de la négociation."
+    },
+    "question": {
+      "clip": "question.wav",
+      "text": "On peut peut-être l'aider à retrouver sa maison? Non, moi, je trouve qu'il a plutôt une tête de Ricky."
+    },
+    "sad": {
+      "clip": "sad.wav",
+      "text": "Bébé Ricky me manque. Je ne pensais pas qu'il me manquerait autant."
+    },
+    "sleepy": {
+      "clip": "sleepy.wav",
+      "text": "Oui, Football, parce que je t'aime fort."
+    }
+  },
+  "slow": 0.67,
+  "cfg": 1.6,
+  "steps": 10,
+  "adapter": "adapter",
+  "strength": 1,
+  "exclaim": ".",
+  "en": {
+    "clips": true
+  }
+}

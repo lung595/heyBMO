@@ -19,6 +19,15 @@
 - **Piper** and its base voices come from the Rhasspy / Open Home Foundation projects (`en_US-amy-medium`: see
   its model card). Piper itself (`piper-tts`, GPL-3.0) is not in this repo: the install script fetches it.
 
+## french/
+
+BMO's French voice, for VoxCPM2 (Settings › Voice › Spoken language). **A big thank you to Julie Basecqz**, the French
+voice of BMO, for agreeing to lend it to this little console, and to **Niki Yang**, BMO's original voice. Not under the
+MIT license: see [its license](french/LICENSE).
+
+The light French voice is not in this repo: BMO downloads Piper's `fr_FR-siwis-medium`, made from the
+[SIWIS French Speech Synthesis Database](https://datashare.is.ed.ac.uk/handle/10283/2353), CC-BY 4.0.
+
 ## hey.wav
 
 BMO's "Hey!" for the hey gag: a recorded "hey" whose rights lung595 acquired, made to sound like it comes out of a
