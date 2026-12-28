@@ -246,7 +246,8 @@ model picked by default is Claude Sonnet 5.5, with plain requests going to Haiku
   event clears them in the chat, the history keeps only the big model's, and what his voice was saying of them
   stops); the reply
   says `<model> · after <small> failed`.
-- **Ready when open** (`warm`): the chat sends `warm` when it opens (the Island or the window) and when it closes.
+- **Ready when open** (`warm`): the chat sends `warm` when it opens (the Island or the window), at the first letter
+  typed and when it closes.
   Open, `Conversation.warm` starts the bmo-pc server of the quick commands (`PcTools`) and the claude process the
   next turn will use (`ClaudeCliBrain.warm`: the small model's when Automatic model is on, the same prompt, so the
   turn keeps the process); closed, they stop between turns and the session resumes at the next message. About
@@ -420,8 +421,8 @@ sentence in several chunks, all but the first marked `more`, each with the phone
   for fish-speech alone). VoxCPM2 takes about 6 GB: it wants 7.5 GB free (its load takes 7 for a moment) with Expressive too, and Auto short of them takes
   the light voice, not the fast one. It is picked when a worker starts; anything
   missing, or an expressive worker that cannot start, gives the light voice silently.
-- **Load on use**: a worker starts when BMO shows with his voice on (the chat's `warm`), when Space is held, or
-  at his first words, and stops after Sleep after without a word (the expressive one frees about 4.4 GB of VRAM
+- **Load on use**: a worker starts when BMO shows with his voice on (the chat's `warm`), at the first letter typed (the
+  same `warm`: the voice may have stopped since), when Space is held, or at his first words, and stops after Sleep after without a word (the expressive one frees about 4.4 GB of VRAM
   with M3 or a hybrid, 3 GB with fish-speech, 6 GB with VoxCPM2).
   It is swapped while he is quiet when the setting changes or the PC goes on battery; when VoxCPM2 made way (memory,
   power), each use looks whether it can come back, but not right before an English reply: the light voice says that one,

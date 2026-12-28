@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import QtTest
+import Quickshell
 import Quickshell.Io
 import "../../qml/chat"
 
@@ -51,6 +52,21 @@ Item {
             const c = createTemporaryObject(maker, root);
             compare(c.text, "");
             compare(c.images.length, 0);
+        }
+        // Object(): written is the stubs' own (test/qml/stubs), unknown to the real Quickshell qmllint reads
+        function test_first_letter_loads_what_answers() {
+            const warmed = () => Object(Quickshell).written.filter(m => m.type === "warm" && m.on).length;
+            const c = createTemporaryObject(maker, root);
+            c.setText("");
+            c.setText("B");
+            compare(warmed(), 0, "the chat is closed");
+            daemon.chatOpen = true;
+            const open = warmed();
+            c.setText("");
+            c.setText("B");
+            c.setText("BM");
+            compare(warmed(), open + 1, "once, at the first letter");
+            daemon.chatOpen = false;
         }
     }
 }
