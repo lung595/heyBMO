@@ -409,6 +409,28 @@ test('a load longer than a reply waits: English in the light voice, French unsai
   }
 });
 
+test("a French reply during a load, with the light voice's French: said by it within a second or so, to its end", {
+  skip,
+}, async () => {
+  const model = join(dir, 'fr.onnx');
+  await writeFile(model, '');
+  const w = await start(VOICE, { LOAD_S: '1.5', BMO_VOICE_MODEL_FR: model });
+  try {
+    const t0 = Date.now();
+    w.send({ type: 'say', id: 'u1', text: 'Il arrive bientôt.', lang: 'fr' });
+    await w.done('u1');
+    assert.ok(Date.now() - t0 < 1400, String(Date.now() - t0));
+    await w.until(() => /expressive voice ready/.test(w.err()));
+    w.send({ type: 'say', id: 'u1', text: 'La même réponse, la même voix.', lang: 'fr' });
+    w.send({ type: 'say', id: 'u2', text: 'La réponse suivante.', lang: 'fr' });
+    await w.until(() => w.got.filter((m) => m.type === 'done').length === 3);
+    assert.ok(w.of('u1').every((c) => c.engine === 'light'));
+    assert.ok(w.of('u2').every((c) => c.engine === 'expressive'));
+  } finally {
+    w.kill();
+  }
+});
+
 test('a French text read aloud waits for the load, as no other voice can say it', { skip }, async () => {
   const w = await start(VOICE, { LOAD_S: '0.5' });
   try {

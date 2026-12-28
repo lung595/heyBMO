@@ -60,12 +60,12 @@ def dropped(job):
 
 
 # loaded: an Event set once the load ended, well or not
-def wait_loaded(job, loaded):
+def wait_loaded(job, loaded, most=LOAD_WAIT_S):
     # a line of a fall or a gag is said at once, by the light voice if need be (which has no French)
     if job.get("now") and job.get("lang") != "fr":
         return
     # from when it came: a reply's sentences wait together, not one after the other
-    end = job["at"] + LOAD_WAIT_S  # in steps: a cancel frees the queue for the next job at once
+    end = job["at"] + most  # in steps: a cancel frees the queue for the next job at once
     while not dropped(job) and not loaded.wait(0.1) and time.monotonic() < end:
         pass
 

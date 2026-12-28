@@ -12,8 +12,9 @@ stdout, JSON lines: {"type": "ready", "sr": 48000}
 A sentence comes in chunks of about 0.1 s, each sent as the model gives it; more: it goes on from the chunk before. The
 phonemes are the whole sentence's so far, from its start, placed better at each chunk (speech_marks.py's spread).
 It is ready at once: while the voice loads (10 to 30 s, over a minute the first time) a reply waits, and what the voice cannot say (files missing or
-wrong, out of memory, an error) the light voice says, a child process (speech_shared.py), in English alone: a French
-sentence stays unsaid then.
+wrong, out of memory, an error) the light voice says, a child process (speech_shared.py): in French only with its French model,
+which also says a French reply that comes more than a second before the load ends. Without it, a French sentence stays
+unsaid.
 
 Files, in BMO_EXPRESSIVE/voxcpm2: venv/ (this python: voxcpm), hf/ (HF_HOME: the model) and voice/, the clips and
 voice.json, which holds every setting of the voice (CONTRIBUTING.md, "Make a VoxCPM2 voice"):
@@ -42,7 +43,7 @@ from unittest import mock
 
 ctypes.CDLL(None).prctl(15, b"bmo-voice", 0, 0, 0)  # PR_SET_NAME, first: the process list shows BMO Voice
 # first: it keeps stdout for the protocol
-from speech_shared import FRENCH, HOME, Light, chunk, dropped, emit, jobs, pieces, reader, wait_loaded  # noqa: E402
+from speech_shared import FRENCH, HOME, LOAD_WAIT_S, Light, chunk, dropped, emit, jobs, pieces, reader, wait_loaded  # noqa: E402
 
 import numpy as np  # noqa: E402
 from speech_marks import spread  # noqa: E402
@@ -248,6 +249,9 @@ class Voice:
 light = voice = None
 loaded = threading.Event()  # the load ended: voice is there, or None if it failed
 asked = threading.Event()  # a sentence came
+# a French reply that comes while the voice loads waits this long, then the light voice says all of it: heard soon in
+# another voice rather than in this one 10 s later
+FRENCH_WAIT_S = min(1.0, LOAD_WAIT_S)
 # the model's own thread: the graphs torch.compile makes on CUDA run only on the thread that made them
 gpu = ThreadPoolExecutor(1)
 
@@ -329,14 +333,19 @@ def main():
     emit({"type": "ready", "sr": SR})
     gpu.submit(load)
     light = Light(SR)  # half a second, the load going on meanwhile
+    soon = None  # the reply the light voice says, to its end
     while (job := jobs.get()) is not None:
         asked.set()
-        wait_loaded(job, loaded)
+        if job["id"] != soon:
+            french = FRENCH and job.get("lang") == "fr"
+            wait_loaded(job, loaded, FRENCH_WAIT_S if french else LOAD_WAIT_S)
+            if french and not loaded.is_set():
+                soon = job["id"]
         failed = False
         for text in [t for s in pieces(job["text"]) for t in textwrap.wrap(s, PIECE, break_on_hyphens=False)]:
             if dropped(job):
                 break
-            if voice:
+            if voice and job["id"] != soon:
                 if stream(job, text) or dropped(job):
                     continue
                 failed = True
