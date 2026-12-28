@@ -19,7 +19,19 @@ const put = async (f: string, s: string) => {
 
 // the libraries: one second of sound takes 1/slow to say, as with the real ones
 await put('py/scipy/signal.py', 'def resample_poly(y, up, down):\n    return y[: len(y) * up // down]\n');
-await put('py/torch.py', 'class cuda:\n    empty_cache = staticmethod(lambda: None)\n');
+// torch.compile: which parts it was given
+await put(
+  'py/torch.py',
+  `import contextlib, json, os
+class cuda:
+    empty_cache = staticmethod(lambda: None)
+xpu = cuda
+no_grad = contextlib.nullcontext
+def compile(f, **k):
+    with open(os.environ["MODEL_LOG"] + ".xpu", "a") as o: o.write(json.dumps({"compiled": f.__name__}) + "\\n")
+    return f
+`,
+);
 await put(
   'py/soundfile.py',
   'import numpy as np\nread = lambda f, **k: (np.zeros((4800, 1), "f"), 48000)\nwrite = lambda f, *a, **k: open(f, "w").close()\n',
@@ -34,7 +46,8 @@ class ResampleStream:
 `,
 );
 await put('py/voxcpm/modules/minicpm4/cache.py', 'class StaticKVCache:\n    def __init__(self, max_length): pass\n');
-await put('py/voxcpm/model/voxcpm2.py', 'LoRAConfig = dict\n');
+await put('py/voxcpm/model/__init__.py', '');
+await put('py/voxcpm/model/voxcpm2.py', 'LoRAConfig = dict\nresolve_runtime_device = None\n');
 // the model: 20 pieces of 0.16 s, 30 ms each; "memory" in the text: it runs out of it at the third; "endless": it goes
 // on in silence after them
 await put(
@@ -47,8 +60,22 @@ class Sound:
     def __init__(self, y): self.y = y
     squeeze = float = cpu = lambda self: self
     numpy = lambda self: self.y
+class Matrix(np.ndarray):
+    float = lambda self: self
+    to = lambda self, dtype: self
+    add_ = lambda self, o: self.__iadd__(o)
+class Layer:
+    r, _base_scaling = 1, 0.5
+    weight, lora_A, lora_B = (np.full((1, 1), x, "f").view(Matrix) for x in (1, 2, 3))
+class Part:
+    def forward_step(self): pass
+    def estimator(self): pass
 class Model:
     sample_rate = 48000
+    base_lm = residual_lm = feat_decoder = Part()
+    layer = Layer()
+    def feat_encoder(self): pass
+    def _iter_lora_modules(self): return [self.layer]
     def build_prompt_cache(self, prompt_text=None, **k): return {"prompt": prompt_text}
     def _generate_with_prompt_cache(self, target_text, prompt_cache, inference_timesteps, cfg_value, **k):
         log(text=target_text, prompt=prompt_cache["prompt"], steps=inference_timesteps, cfg=cfg_value)
@@ -66,6 +93,9 @@ class VoxCPM:
     def from_pretrained(cls, name, **k):
         assert os.environ["HF_HOME"].endswith("voxcpm2/hf")
         time.sleep(float(os.environ.get("LOAD_S", "0")))
+        if k["device"] == "xpu":
+            from voxcpm.model.voxcpm2 import resolve_runtime_device
+            assert resolve_runtime_device("xpu") == "xpu" and k["optimize"] is False
         return cls()
 `,
 );
@@ -303,6 +333,35 @@ test('a cancel mid-sentence in French: nothing more of it, and it has not failed
     assert.ok(w.of('u1').length <= before + 1);
     assert.equal(w.end('u1')?.failed, undefined);
     assert.equal(w.of('u2').length, 21, 'one word is a sentence too');
+  } finally {
+    w.kill();
+  }
+});
+
+test("on Intel's GPU: the adapter merged, the parts compiled, a sentence's start held so it has no hole", {
+  skip,
+}, async () => {
+  const home = `home${count + 1}`;
+  await put(`${home}/voxcpm2/sys/include/level_zero/ze_api.h`, '');
+  for (const f of ['lora_config.json', 'lora_weights.safetensors'])
+    await put(`${home}/voxcpm2/voice/adapter/${f}`, '{"lora_config": {}}');
+  const w = await start({ ...VOICE, adapter: 'adapter', strength: 2 }, { BMO_VOICE_DEVICE: 'xpu' });
+  try {
+    const text = 'Une phrase assez longue pour que son début attende un peu.';
+    w.send({ type: 'say', id: 'u1', text, lang: 'fr' });
+    await w.done('u1');
+    const seconds = (c: Chunk) => Buffer.from(c.pcm, 'base64').length / 2 / 48000;
+    const [first] = w.of('u1');
+    assert.ok(seconds(first) >= (text.length / 14) * 0.15, String(seconds(first)));
+    assert.deepEqual([first.more, w.of('u1')[1].more], [false, true]);
+    const all = w.of('u1').reduce((n, c) => n + seconds(c), 0);
+    assert.ok(Math.abs(all - 1.6) < 0.02, 'no sound lost');
+    const compiled = (await readFile(join(dir, home, 'model.log.xpu'), 'utf8')).trim().split('\n');
+    assert.deepEqual(
+      compiled.map((l) => JSON.parse(l).compiled),
+      ['forward_step', 'forward_step', 'feat_encoder', 'estimator'],
+    );
+    assert.doesNotMatch(w.err(), /failed/);
   } finally {
     w.kill();
   }

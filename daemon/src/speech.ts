@@ -256,6 +256,9 @@ export function expressiveEnv(
   voice: ExpressiveVoice,
   device = voiceDeviceNow(homeOf(voice)) || 'cuda',
 ): NodeJS.ProcessEnv {
+  // what torch.compile builds Intel's code against, kept in the voice's folder where the system lacks it
+  const sys = join(homeOf(voice), 'sys');
+  const add = (name: string, dir: string) => [dir, process.env[name]].filter(Boolean).join(':');
   return {
     ...process.env,
     BMO_EXPRESSIVE: EXPRESSIVE,
@@ -264,6 +267,13 @@ export function expressiveEnv(
     BMO_VOICE_MODEL: MODEL,
     BMO_VOICE_DEVICE: device,
     ...(device === 'cuda' ? cudaEnv() : device === 'xpu' ? neoEnv() : {}),
+    ...(device === 'xpu' && existsSync(sys)
+      ? {
+          CPATH: add('CPATH', join(sys, 'include')),
+          LIBRARY_PATH: add('LIBRARY_PATH', join(sys, 'lib64')),
+          LD_LIBRARY_PATH: add('LD_LIBRARY_PATH', join(sys, 'lib64')),
+        }
+      : {}),
   };
 }
 

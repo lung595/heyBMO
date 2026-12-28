@@ -1,7 +1,7 @@
 """BMO's voice cloned from clips of your own: VoxCPM2 (openbmb/VoxCPM2, Apache-2.0) goes on from a real clip of the
 wanted mood, behind the same protocol as speech-expressive.py, so speech.ts runs either one (Settings › Expressive
-voice › VoxCPM2). It needs CUDA and about 6 GB of its memory. The clips are played slower before they are cloned, and
-what the model says is played faster by as much: a high voice comes out more alive so.
+voice › VoxCPM2). It needs CUDA, or an Intel GPU (XPU), and about 6 GB of its memory. The clips are played slower
+before they are cloned, and what the model says is played faster by as much: a high voice comes out more alive so.
 
 stdin, JSON lines:  {"type": "say", "id": "u3", "text": "...", "mood": "excited", "lang": "en"}  |  {"type": "cancel"}
 stdout, JSON lines: {"type": "ready", "sr": 48000}
@@ -45,11 +45,17 @@ import numpy as np  # noqa: E402
 from speech_marks import spread  # noqa: E402
 
 VOICE = os.path.join(HOME, "voxcpm2/voice")
+SYS = os.path.join(HOME, "voxcpm2/sys")  # Level Zero's headers and loader, when the system has none (speech.ts)
 os.environ["HF_HOME"] = os.path.join(HOME, "voxcpm2/hf")  # whatever the session's: the model is there
 os.environ.setdefault("TOKENIZERS_PARALLELISM", "false")
 SR = 48000  # what it sends, the model's own rate
 END_S = 1.5  # silent this long, a sentence is over (its own pauses: 1 s at most): the model may go on, in silence
 PIECE = 500  # letters: a longer sentence is cut between two words, or the model would stop before its end
+XPU = os.environ.get("BMO_VOICE_DEVICE") == "xpu"  # the GPU, as installed (speech.ts gives it)
+# An Arc B390 makes a sentence 1.1x slower than it is said: this share of its length, guessed from its letters (14 a
+# second), is made before it starts, so it has no hole.
+# shortcut: a fixed share, measure it at the load if a slower Intel GPU leaves holes
+AHEAD = 0.15 if XPU else 0
 
 
 # voice.json, checked: a wrong one says what is wrong
@@ -104,27 +110,61 @@ def written(text, exclaim):
     return text if exclaim == "keep" else re.sub(r"!+", lambda _: exclaim, text)
 
 
+# voxcpm 2.0.3 knows CUDA alone: on Intel's GPU, what its own load does there is done here. The adapter goes into the
+# weights (merge: English and French have the same strength) and the parts that repeat are compiled: 1.4x to 1.1x
+def intel(m, merge):
+    import torch
+
+    with torch.no_grad():
+        for layer in m._iter_lora_modules() if merge else ():
+            by = (layer.lora_B.float() @ layer.lora_A.float()) * float(layer._base_scaling * merge)
+            layer.weight.add_(by.to(layer.weight.dtype))
+            layer.r = 0  # its forward is the plain one from now on
+    # torch.compile builds against Level Zero's headers: without them the voice runs as it is, slower
+    if not any(os.path.isfile(os.path.join(d, "level_zero/ze_api.h")) for d in (f"{SYS}/include", "/usr/include")):
+        return
+    m._feat_encoder_raw = m.feat_encoder
+    for part, name in (
+        (m.base_lm, "forward_step"),
+        (m.residual_lm, "forward_step"),
+        (m, "feat_encoder"),
+        (m.feat_decoder, "estimator"),
+    ):
+        setattr(part, name, torch.compile(getattr(part, name), fullgraph=True))
+
+
 class Voice:
     def __init__(self):
         v = self.v = read_voice(VOICE)
         import soundfile as sf
         import soxr
         from voxcpm import VoxCPM
-        from voxcpm.model.voxcpm2 import LoRAConfig
+        from voxcpm.model import voxcpm2
         from voxcpm.modules.minicpm4.cache import StaticKVCache
 
         self.soxr = soxr
-        # the model keeps room for 8192 steps: 2048 hold minutes of speech, and save 230 MB of VRAM
+        # the model keeps room for 8192 steps: 2048 hold minutes of speech, and save 230 MB of VRAM. Intel's GPU is
+        # quicker with 1024, which still hold a clip and the longest sentence
+        room = 1024 if XPU else 2048
         init = StaticKVCache.__init__
-        StaticKVCache.__init__ = lambda self, *a, **kw: init(self, *a, **{**kw, "max_length": 2048})
+        StaticKVCache.__init__ = lambda self, *a, **kw: init(self, *a, **{**kw, "max_length": room})
         lora = {}
         if v["adapter"]:
             path = os.path.join(VOICE, v["adapter"])
             with open(os.path.join(path, "lora_config.json"), encoding="utf-8") as f:
                 # its own rank: voxcpm 2.0.3 takes a default one, which does not fit the weights
-                lora = {"lora_weights_path": path, "lora_config": LoRAConfig(**json.load(f)["lora_config"])}
-        self.m = VoxCPM.from_pretrained("openbmb/VoxCPM2", load_denoiser=False, device="cuda", **lora).tts_model
+                lora = {"lora_weights_path": path, "lora_config": voxcpm2.LoRAConfig(**json.load(f)["lora_config"])}
+        if XPU:
+            voxcpm2.resolve_runtime_device = lambda *a, **k: "xpu"  # it refuses the name, not the GPU
+            lora["optimize"] = False
+        device = "xpu" if XPU else "cuda"
+        self.m = VoxCPM.from_pretrained("openbmb/VoxCPM2", load_denoiser=False, device=device, **lora).tts_model
         self.strength = 1
+        if XPU:
+            merge = v["adapter"] and v["en"].get("strength", v["strength"]) == v["strength"]
+            intel(self.m, v["strength"] if merge else 0)
+            if merge:
+                self.strength = v["strength"]
         with tempfile.TemporaryDirectory() as tmp:
 
             def slowed(clip):
@@ -201,7 +241,7 @@ def free():
     import torch
 
     gc.collect()
-    torch.cuda.empty_cache()
+    (torch.xpu if XPU else torch.cuda).empty_cache()
 
 
 # is there voice, every 10 ms (the model often starts on up to half a second of near silence)
@@ -217,6 +257,7 @@ def voiced(y):
 def stream(job, text):
     lang = job.get("lang") or "en"
     said, sound = voice.say(text, lang, job.get("mood")), np.zeros(0, np.float32)
+    sent, ahead = 0, len(text) / 14 * AHEAD * SR
     try:
         chars = light.phonemes(re.sub(r"\.{2,}|…", ".", text), lang)  # espeak drops an ellipsis, and it is a pause
         over = False
@@ -224,10 +265,13 @@ def stream(job, text):
             y, over = gpu.submit(next, said).result()
             if dropped(job):
                 break
-            more, sound = len(sound) > 0, np.concatenate([sound, y])
+            sound = np.concatenate([sound, y])
             heard = voiced(sound)
             over = over or any(heard) and not any(heard[-round(END_S * 100) :])
-            chunk(job, y, spread(chars, heard, over), "expressive", more=more)
+            if len(sound) < ahead and not over:
+                continue
+            chunk(job, sound[sent:], spread(chars, heard, over), "expressive", more=sent > 0)
+            sent = len(sound)
         return True
     except Exception as e:  # out of VRAM, a CUDA error: the worker goes on
         print(f"bmo voice: {e}", file=sys.stderr)

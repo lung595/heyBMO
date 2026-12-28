@@ -206,7 +206,7 @@ caveman and ponytail (`BORROWED`, `shared/skills.ts`) never reach BMO.
 ### Make a VoxCPM2 voice
 
 Settings › Expressive voice › VoxCPM2 speaks English and French (Settings › Spoken language) with a voice cloned from
-clips you give it, on an NVIDIA card with 7.5 GB of memory free. **A voice cloned from a real person needs that person's consent**, and its
+clips you give it, on an NVIDIA card with 7.5 GB of memory free, or an Intel GPU (below). **A voice cloned from a real person needs that person's consent**, and its
 clips, their texts and an adapter trained on them stay on your PC: never in this repo, an issue or a pull request.
 There is no installer: make the folder by hand (about 15 GB). torch is pinned: VoxCPM 2.0.3 does not load with 2.16.
 
@@ -216,6 +216,18 @@ uv venv --python 3.12 venv
 uv pip install --python venv/bin/python --torch-backend cu128 voxcpm==2.0.3 torch==2.11.0 torchaudio==2.11.0
 HF_HOME="$PWD/hf" venv/bin/hf download openbmb/VoxCPM2
 ```
+
+On an Intel GPU (an Arc B390 makes a sentence about 1.1x slower than it is said, so its start waits half a second or so),
+torch comes from the XPU index, and `device` says which GPU the folder is for:
+
+```sh
+uv pip install --python venv/bin/python --index https://download.pytorch.org/whl/xpu --index-strategy unsafe-best-match \
+  voxcpm==2.0.3 torch==2.11.0+xpu torchaudio==2.11.0+xpu
+echo xpu > device
+```
+
+It needs g++ and Level Zero's headers (Fedora: `oneapi-level-zero-devel`), or the voice is 1.4x too slow. Without root,
+`sys/include` (the headers) and `sys/lib64/libze_loader.so` (a link to the system's `libze_loader.so.1`) do as well.
 
 Then put in `voice/` one clip of the voice for its timbre and one per mood (WAV, 3 to 10 s, one person, no music nor
 noise), each mood's acted the way BMO should sound in it, and `voice.json`:

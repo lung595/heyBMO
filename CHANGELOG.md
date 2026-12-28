@@ -3,6 +3,12 @@
 All notable changes to Bmo are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+### Added
+
+- **The VoxCPM2 voice, French included, on Intel graphics**: a voice cloned with VoxCPM2 now runs on an Intel GPU too (measured on an Arc B390), its folder still made by hand (CONTRIBUTING.md, "Make a VoxCPM2 voice"). His first words come in about half a second to a second.
+
 ## 0.12.0 - 2026-12-25
 
 ### Added
