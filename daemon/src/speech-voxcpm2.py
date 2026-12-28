@@ -13,7 +13,7 @@ A sentence comes in chunks of about 0.1 s, each sent as the model gives it; more
 phonemes are the whole sentence's so far, from its start, placed better at each chunk (speech_marks.py's spread).
 It is ready at once: while the voice loads (10 to 30 s, over a minute the first time) a reply waits, and what the voice cannot say (files missing or
 wrong, out of memory, an error) the light voice says, a child process (speech_shared.py): in French only with its French model,
-which also says a French reply that comes more than a second before the load ends. Without it, a French sentence stays
+which also says a French reply that comes more than half a second before the load ends. Without it, a French sentence stays
 unsaid.
 
 Files, in BMO_EXPRESSIVE/voxcpm2: venv/ (this python: voxcpm), hf/ (HF_HOME: the model) and voice/, the clips and
@@ -251,7 +251,7 @@ loaded = threading.Event()  # the load ended: voice is there, or None if it fail
 asked = threading.Event()  # a sentence came
 # a French reply that comes while the voice loads waits this long, then the light voice says all of it: heard soon in
 # another voice rather than in this one 10 s later
-FRENCH_WAIT_S = min(1.0, LOAD_WAIT_S)
+FRENCH_WAIT_S = min(0.5, LOAD_WAIT_S)
 # the model's own thread: the graphs torch.compile makes on CUDA run only on the thread that made them
 gpu = ThreadPoolExecutor(1)
 
