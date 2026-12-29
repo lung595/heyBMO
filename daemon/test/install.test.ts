@@ -770,7 +770,10 @@ test('what a chosen voice needs: French by the GPU, an expressive one when asked
   assert.deepEqual(voiceNeeds(FR, 'xpu'), ['piper', 'piperfr'], 'Auto is light there');
   assert.deepEqual(voiceNeeds({ ...FR, voiceEngine: 'expressive' }, 'xpu'), ['piper', 'piperfr', 'voxcpm2']);
   assert.deepEqual(voiceNeeds({ ...FR, voiceEngine: 'light' }, 'cuda'), ['piper', 'piperfr']);
-  assert.deepEqual(voiceNeeds({ ...FR, speakLang: 'auto' }, 'cuda'), ['piper', 'piperfr']);
+  // Auto: the language of his replies
+  assert.deepEqual(voiceNeeds({ ...FR, speakLang: 'auto' }, 'cuda'), ['piper', 'piperfr', 'voxcpm2']);
+  assert.deepEqual(voiceNeeds({ ...FR, speakLang: 'auto' }, 'xpu'), ['piper', 'piperfr']);
+  assert.deepEqual(voiceNeeds({ ...FR, speakLang: 'auto', chatLang: 'en' }, 'cuda'), []);
   const en: VoiceChoice = { ...FR, speakLang: 'en' };
   assert.deepEqual(voiceNeeds(en, 'cuda'), []);
   assert.deepEqual(voiceNeeds({ ...en, voiceEngine: 'expressive' }, 'cuda'), ['piper', 'expressive']);

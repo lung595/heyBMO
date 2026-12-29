@@ -200,7 +200,8 @@ Item {
                         "voice": s.voice,
                         "voiceEngine": s.voiceEngine,
                         "expressiveVoice": s.expressiveVoice,
-                        "speakLang": s.speakLang ?? "en"
+                        "speakLang": s.speakLang ?? "en",
+                        "chatLang": s.chatLang ?? "fr"
                     });
                 if (keys.pending) {
                     send(keys.pending);

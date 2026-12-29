@@ -38,6 +38,7 @@ import { eraseCopies, places } from './copies.ts';
 import { HEY_NOTE, heyRoll } from './hey.ts';
 import { HistoryWriter, lastExchanges, type Saved } from './history.ts';
 import { readImages } from './images.ts';
+import { inFrench } from './install/plan.ts';
 import { readKnowledge } from './knowledge.ts';
 import { logged } from './log.ts';
 import { isReplyLang, LANG_HINT, nowLine, systemPrompt } from './prompt.ts';
@@ -421,8 +422,7 @@ export class Conversation {
     const lang = isReplyLang(speakLang) && speakLang !== this.speakLang;
     if (lang) this.speakLang = speakLang;
     if (engine || ex || lang) {
-      // in French, VoxCPM2 whatever the expressive voice picked: no other one speaks it
-      this.speaker.setEngine(this.voiceEngine, this.speakLang === 'fr' ? 'voxcpm2' : this.expressiveVoice);
+      this.pickVoice();
       this.broadcast(this.config());
     }
     if (!['provider', 'model', 'fast', 'chatLang'].some((k) => k in rest)) return;
@@ -447,9 +447,16 @@ export class Conversation {
     }
     if (isReplyLang(rest.chatLang) && rest.chatLang !== this.chatLang) {
       this.chatLang = rest.chatLang;
+      this.pickVoice();
       changed = true;
     }
     if (changed) this.broadcast(this.config());
+  }
+
+  // in French, VoxCPM2 whatever the expressive voice picked (inFrench)
+  private pickVoice(): void {
+    const { speakLang, chatLang } = this;
+    this.speaker.setEngine(this.voiceEngine, inFrench({ speakLang, chatLang }) ? 'voxcpm2' : this.expressiveVoice);
   }
 
   // he goes quiet at once (the user talks, types, sends or stops the reply), and says nothing more of this reply

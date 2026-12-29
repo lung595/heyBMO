@@ -348,8 +348,8 @@ neither): the prompt asks for the block in it, and a quick command has a French 
 each sentence goes to the worker with the language its small words show (`clearLang` in `say-block.ts`), a French
 and an English one never joined, so a reply may mix both; in English, a French sentence stays unsaid. `speakable`
 writes the numbers, times and units out (`french.ts`). VoxCPM2 speaks French, with the user's own voice
-(`voxcpm2/voice`) or the shipped one (`assets/voice/french`); in Français it is the expressive voice whatever the one
-picked. When it cannot (its files missing, under 7.5 GB of GPU memory free, saving power, a failed load, an error
+(`voxcpm2/voice`) or the shipped one (`assets/voice/french`); in Français, and in Auto with the replies in
+French, it is the expressive voice whatever the one picked (`inFrench` in `plan.ts`). When it cannot (its files missing, under 7.5 GB of GPU memory free, saving power, a failed load, an error
 mid-sentence), the light worker says it with Piper's `fr_FR-siwis-medium`; without that model the French sentence stays
 unsaid and its text is on the screen: no English voice ever reads it. His recorded lines and the gags' stay English.
 The voice chosen installs by itself (`voiceNeeds` in `plan.ts`, `auto` in `installer.ts`): on a choice and at the first

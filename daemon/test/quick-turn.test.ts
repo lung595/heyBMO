@@ -311,6 +311,20 @@ test('Spoken language, Français: a quick command says it in French, whatever th
   assert.equal((c.evs.findLast((e) => e.type === 'done') as { text: string }).text, 'Bluetooth off.');
 });
 
+test('Auto takes VoxCPM2 while his replies are in French, and the voice picked in another language', async () => {
+  const picked: string[] = [];
+  const setEngine = (_engine: string, voice: string) => void picked.push(voice);
+  const c = await open(true, { ...silent, setEngine: setEngine as typeof silent.setEngine });
+  c.conv.set({ speakLang: 'auto', chatLang: 'fr' });
+  assert.equal(picked.at(-1), 'voxcpm2');
+  c.conv.set({ chatLang: 'en' });
+  assert.equal(picked.at(-1), 'hybrid-fish');
+  c.conv.set({ speakLang: 'fr' });
+  assert.equal(picked.at(-1), 'voxcpm2');
+  c.conv.set({ speakLang: 'en' });
+  assert.equal(picked.at(-1), 'hybrid-fish');
+});
+
 test('Spoken language changed while he speaks: the rest of the reply takes it, an odd value changes nothing', async () => {
   const c = await heard('auto');
   await c.say('raconte');

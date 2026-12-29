@@ -53,17 +53,21 @@ export const packagesOf = (ids: string[], mgr: Manager | 'rpm-ostree' | '', v: V
   return out;
 };
 
+// BMO speaks French: chosen, or Auto with his replies in French. VoxCPM2 is his expressive voice then, whatever the one
+// picked: no other one speaks French
+export const inFrench = (c: Pick<VoiceChoice, 'speakLang' | 'chatLang'>): boolean =>
+  c.speakLang === 'fr' || (c.speakLang === 'auto' && c.chatLang === 'fr');
+
 // What the voice chosen in Settings › Voice needs, installed without asking (installer.ts, auto): French, or an
 // expressive voice asked for. The default English light voice stays the first run's question
 export function voiceNeeds(c: VoiceChoice, device: VoiceDevice | ''): string[] {
-  const french = c.speakLang === 'fr' || (c.speakLang === 'auto' && c.chatLang === 'fr');
+  const french = inFrench(c);
   const expressive = c.voiceEngine === 'expressive';
   if (c.voice === 'off' || !(french || expressive)) return [];
-  // Auto takes the expressive voice on NVIDIA only (speech.ts, AUTO_ON); VoxCPM2 alone has French
-  const voxcpm2 =
-    c.speakLang === 'fr'
-      ? expressive || (c.voiceEngine === 'auto' && device === 'cuda')
-      : expressive && c.expressiveVoice === 'voxcpm2';
+  // the engine's Auto takes the expressive voice on NVIDIA only (speech.ts, AUTO_ON)
+  const voxcpm2 = french
+    ? expressive || (c.voiceEngine === 'auto' && device === 'cuda')
+    : expressive && c.expressiveVoice === 'voxcpm2';
   return ['piper', ...(french ? ['piperfr'] : []), ...(voxcpm2 ? ['voxcpm2'] : expressive ? ['expressive'] : [])];
 }
 
