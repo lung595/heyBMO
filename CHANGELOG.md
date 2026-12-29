@@ -18,6 +18,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 ### Fixed
 
 - **His voice installs on Fedora without Python 3.12**: when Fedora's own `uv` package is installed, its settings forbid downloading a Python, and BMO's voices, the light one included, failed to install. He now asks for it anyway, in his own folder.
+- A command that ends before reading what BMO sends it no longer stops his PC tools.
 
 ## 0.12.0 - 2026-12-25
 

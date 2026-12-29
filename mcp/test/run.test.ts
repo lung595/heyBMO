@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Island } from '../src/island.ts';
-import { ok, stream } from '../src/run.ts';
+import { ok, run, stream } from '../src/run.ts';
 
 const fakeIsland = () => {
   const outs: string[] = [];
@@ -64,4 +64,8 @@ test('a long output keeps its newest end for the model', async () => {
   const t = ok(r).content[0].text;
   assert.match(t, /^\[… cut\]\n/);
   assert.match(t, /\n20000$/);
+});
+
+test('a command that ends without reading its input gives its result, and the server goes on', async () => {
+  assert.deepEqual(await run('true', [], { input: 'x'.repeat(1 << 20) }), { code: 0, out: '' });
 });

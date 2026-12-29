@@ -29,6 +29,7 @@ export function run(
         });
       },
     );
+    child.stdin?.on('error', () => {}); // EPIPE: it ended without reading its input
     if (opts.input !== undefined) child.stdin?.end(opts.input);
   });
 }

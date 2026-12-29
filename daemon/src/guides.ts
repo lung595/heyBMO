@@ -523,6 +523,7 @@ const claudeSummary: Summarise = (prompt) =>
       { timeout: 120000, maxBuffer: 1 << 20, env: claudeEnv() },
       (e, out) => done(e ? null : out),
     );
+    p.stdin?.on('error', () => {}); // EPIPE: it ended without reading the prompt
     p.stdin?.end(prompt);
   });
 
