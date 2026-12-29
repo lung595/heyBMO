@@ -7,7 +7,8 @@ set -euo pipefail
 venv="${BMO_PIPER_VENV:-$HOME/.local/share/heybmo/piper}"
 here="$(cd "$(dirname "$0")/.." && pwd)"
 if command -v uv >/dev/null; then
-    uv venv --python 3.12 --allow-existing "$venv"
+    # Fedora's /etc/uv/uv.toml forbids the download otherwise
+    UV_PYTHON_DOWNLOADS=automatic uv venv --python 3.12 --allow-existing "$venv"
     uv pip install --python "$venv/bin/python" 'piper-tts[alignment]==1.9.1'
 else
     py="$(command -v python3.12 || command -v python3.11 || true)"

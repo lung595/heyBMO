@@ -15,6 +15,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 - **The VoxCPM2 voice is ready sooner on Intel graphics**: it loads in about 11 seconds instead of 25, a long first sentence starts about a second earlier, and the first letter you type loads a voice that had left the memory (Settings › General › Sleep after), so it is often there before the reply. The first load after this update takes a few seconds more, once.
 
+### Fixed
+
+- **His voice installs on Fedora without Python 3.12**: when Fedora's own `uv` package is installed, its settings forbid downloading a Python, and BMO's voices, the light one included, failed to install. He now asks for it anyway, in his own folder.
+
 ## 0.12.0 - 2026-12-25
 
 ### Added

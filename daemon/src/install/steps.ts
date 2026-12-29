@@ -55,7 +55,12 @@ export const paths = (data: string) => ({
 });
 
 // the Pythons uv fetches and its cache stay in BMO's folders, so Remove everything takes them too
-const uvEnv = (c: Ctx) => ({ UV_PYTHON_INSTALL_DIR: join(c.data, 'python'), UV_CACHE_DIR: join(c.cache, 'uv') });
+const uvEnv = (c: Ctx) => ({
+  UV_PYTHON_INSTALL_DIR: join(c.data, 'python'),
+  UV_CACHE_DIR: join(c.cache, 'uv'),
+  // Fedora's /etc/uv/uv.toml forbids it: no voice on a PC without the Python asked for
+  UV_PYTHON_DOWNLOADS: 'automatic',
+});
 
 async function uv(c: Ctx): Promise<void> {
   const f = FILES.uv[arch() === 'arm64' ? 'arm64' : 'x64'];
